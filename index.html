@@ -227,12 +227,20 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
     // Sets where TCGplayer Mass Entry matches by [SET] without trailing collector number
     const OMIT_NUM_SETS = new Set(['LIST', 'MYB', 'MB2', 'MBC']);
 
+    // Sets that append a 4-digit padded collector number suffix when a card has multiple printings in the set
+    const MULTI_PRINT_NUMBER_SETS = new Set(['SLD', 'MSH']);
+
     // Scryfall set types that typically represent bonus/archive/promo/memorabilia/token/funny/minigame/box sets
     // rather than standard base-set treatment slots
     const NON_STANDARD_SUFFIX_SET_TYPES = new Set([
       'masterpiece', 'from_the_vault', 'spellbook', 'premium_deck',
       'duel_deck', 'arsenal', 'promo', 'token', 'memorabilia', 'funny', 'minigame', 'box'
     ]);
+
+    // Targeted collector number overrides for specific TCGplayer catalog mismatches
+    const TCG_NUM_FIXES = {
+      'wpn|3': '1'
+    };
 
     // Exact catalog title fixes for one-off TCGplayer database typos
     const TCG_TITLE_FIXES = {
@@ -244,7 +252,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
     const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
     const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v4';
-    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v11';
+    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v12';
     const SETS_CACHE_KEY = 'mtg_tcg_sets_cache_v1';
     const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -306,6 +314,12 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       convertBtn.disabled = isLoading;
       convertBtn.classList.toggle('is-loading', isLoading);
       convertBtnLabel.textContent = isLoading ? 'Converting...' : 'Convert';
+    }
+
+    function applyCollectorNumFix(set, num) {
+      if (!set || !num) return num;
+      const key = `${set.toLowerCase()}|${num.toLowerCase()}`;
+      return TCG_NUM_FIXES[key] || num;
     }
 
     function applyTitleFix(name) {
@@ -690,42 +704,44 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
             }
           }
 
-          const sldPrintCache = new Map();
+          const multiPrintCache = new Map();
           for (const item of uncachedMetaItems) {
             const matchedCard = matchedCardsByKey.get(item.mKey);
             if (!matchedCard) continue;
 
             const isTokenCard = matchedCard.layout === 'token' || matchedCard.layout === 'double_faced_token';
-            const isSld = item.set === 'SLD';
+            const usesMultiPrintNum = MULTI_PRINT_NUMBER_SETS.has(item.set);
             const suffixes = detectTreatmentSuffixes(matchedCard, setMetaMap);
             const flavorName = (!isTokenCard && matchedCard.flavor_name)
               ? matchedCard.flavor_name
               : '';
             let multiPrintNum = '';
 
-            if (isSld && !flavorName && item.num && matchedCard.name) {
+            if (usesMultiPrintNum && !flavorName && item.num && matchedCard.name) {
+              const setKey = item.set.toLowerCase();
               const lowerCardName = matchedCard.name.toLowerCase();
+              const cacheKey = `${setKey}|${lowerCardName}`;
 
-              if (!sldPrintCache.has(lowerCardName)) {
+              if (!multiPrintCache.has(cacheKey)) {
                 try {
-                  const q = encodeURIComponent(`!"${matchedCard.name}" set:sld`);
+                  const q = encodeURIComponent(`!"${matchedCard.name}" set:${setKey}`);
                   const res = await fetch(`https://api.scryfall.com/cards/search?q=${q}&unique=prints`, {
                     headers: { 'Accept': 'application/json' }
                   });
                   if (res.ok) {
                     const json = await res.json();
-                    sldPrintCache.set(lowerCardName, json.data || []);
+                    multiPrintCache.set(cacheKey, json.data || []);
                   } else {
-                    sldPrintCache.set(lowerCardName, []);
+                    multiPrintCache.set(cacheKey, []);
                   }
                 } catch (err) {
-                  console.warn('Scryfall SLD print lookup failed:', err);
-                  sldPrintCache.set(lowerCardName, []);
+                  console.warn(`Scryfall ${item.set} print lookup failed:`, err);
+                  multiPrintCache.set(cacheKey, []);
                 }
               }
 
-              const printsInSld = sldPrintCache.get(lowerCardName) || [];
-              const matchingPrints = printsInSld.filter(
+              const printsInSet = multiPrintCache.get(cacheKey) || [];
+              const matchingPrints = printsInSet.filter(
                 p => p.name && p.name.toLowerCase() === lowerCardName
               );
 
@@ -781,7 +797,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
       return normalizedEntries.map(item => {
         let name = item.name;
-        let num = item.num;
+        let num = applyCollectorNumFix(item.set, item.num);
         const meta = item.set ? setMetaMap[item.set] : null;
         const isTokenSet = meta && meta.type === 'token';
         const mKey = item.set
@@ -798,7 +814,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
         if (isTokenEntry) {
           name = formatTokenName(name);
-          if (item.set === 'SLD' && num && cMeta && cMeta.multiPrintNum && !name.endsWith(`(${cMeta.multiPrintNum})`)) {
+          if (MULTI_PRINT_NUMBER_SETS.has(item.set) && num && cMeta && cMeta.multiPrintNum && !name.endsWith(`(${cMeta.multiPrintNum})`)) {
             name = `${name} (${cMeta.multiPrintNum})`;
           }
           return { ...item, name: applyTitleFix(name), num };
