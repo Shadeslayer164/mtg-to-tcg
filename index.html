@@ -227,9 +227,9 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
     // Sets where TCGplayer Mass Entry matches by [SET] without trailing collector number
     const OMIT_NUM_SETS = new Set(['LIST', 'MYB', 'MB2', 'MBC']);
 
-    // Sets with >= 1,000 cards on Scryfall append a 4-digit padded collector number suffix
-    // when a non-base card (or box/Secret Lair card) has multiple printings in the set
-    const FOUR_DIGIT_SET_THRESHOLD = 1000;
+    // Sets that append a 4-digit padded collector number suffix when a card has multiple printings in the set
+    // (For non-SLD sets like MSH, only non-base printings get the suffix so standard base cards stay clean)
+    const MULTI_PRINT_NUMBER_SETS = new Set(['SLD', 'MSH']);
 
     // Scryfall set types that typically represent bonus/archive/promo/memorabilia/token/funny/minigame/box sets
     // rather than standard base-set treatment slots
@@ -253,7 +253,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
     const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
     const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v4';
-    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v13';
+    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v14';
     const SETS_CACHE_KEY = 'mtg_tcg_sets_cache_v2';
     const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -729,19 +729,17 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
             if (!matchedCard) continue;
 
             const isTokenCard = matchedCard.layout === 'token' || matchedCard.layout === 'double_faced_token';
-            const setMeta = setMetaMap && item.set ? setMetaMap[item.set] : null;
-            const setType = ((matchedCard.set_type || (setMeta && setMeta.type)) || '').toLowerCase();
-            const isThousandPlusSet = Boolean(setMeta && setMeta.cardCount >= FOUR_DIGIT_SET_THRESHOLD);
+            const usesMultiPrintNum = MULTI_PRINT_NUMBER_SETS.has(item.set);
             const suffixes = detectTreatmentSuffixes(matchedCard, setMetaMap);
             const flavorName = (!isTokenCard && matchedCard.flavor_name)
               ? matchedCard.flavor_name
               : '';
             const eligibleForFourDigitNum =
-              isThousandPlusSet &&
+              usesMultiPrintNum &&
               !flavorName &&
               Boolean(item.num) &&
               Boolean(matchedCard.name) &&
-              (setType === 'box' || isNonBasePrinting(matchedCard, suffixes, isTokenCard));
+              (item.set === 'SLD' || isNonBasePrinting(matchedCard, suffixes, isTokenCard));
 
             let multiPrintNum = '';
 
@@ -842,7 +840,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
         if (isTokenEntry) {
           name = formatTokenName(name);
-          if (num && cMeta && cMeta.multiPrintNum && !name.endsWith(`(${cMeta.multiPrintNum})`)) {
+          if (MULTI_PRINT_NUMBER_SETS.has(item.set) && num && cMeta && cMeta.multiPrintNum && !name.endsWith(`(${cMeta.multiPrintNum})`)) {
             name = `${name} (${cMeta.multiPrintNum})`;
           }
           return { ...item, name: applyTitleFix(name), num };
