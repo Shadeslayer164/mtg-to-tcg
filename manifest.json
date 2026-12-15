@@ -2,13 +2,13 @@
   "name": "MTG List to TCGplayer Converter",
   "short_name": "MTG → TCG",
   "description": "Convert ManaBox and Mythic Tools exports into TCGplayer Mass Entry format.",
-  "start_url": "./index.html",
-  "scope": "./",
+  "start_url": "https://shadeslayer164.github.io/mtg-to-tcg/index.html",
+  "scope": "https://shadeslayer164.github.io/mtg-to-tcg/",
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#0f172a",
   "share_target": {
-    "action": "./index.html?shared=1",
+    "action": "https://shadeslayer164.github.io/mtg-to-tcg/index.html?shared=1",
     "method": "POST",
     "enctype": "multipart/form-data",
     "params": {
@@ -25,10 +25,10 @@
   },
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230f172a'/%3E%3Crect x='64' y='64' width='384' height='384' rx='80' fill='%231e293b' stroke='%2338bdf8' stroke-width='16'/%3E%3Ctext x='256' y='225' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='96' fill='%23f8fafc'%3EMTG%3C/text%3E%3Ctext x='256' y='345' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='88' fill='%2338bdf8'%3E%E2%86%92 TCG%3C/text%3E%3C/svg%3E",
+      "src": "https://shadeslayer164.github.io/mtg-to-tcg/icon.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }
