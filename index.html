@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="MTG → TCG" />
   <title>MTG List → TCGplayer Converter</title>
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230f172a'/%3E%3Crect x='64' y='64' width='384' height='384' rx='80' fill='%231e293b' stroke='%2338bdf8' stroke-width='16'/%3E%3Ctext x='256' y='225' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='96' fill='%23f8fafc'%3EMTG%3C/text%3E%3Ctext x='256' y='345' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='88' fill='%2338bdf8'%3E%E2%86%92 TCG%3C/text%3E%3C/svg%3E" />
+  <link rel="icon" type="image/png" href="./icon.png" />
   <style>
     :root {
       --bg: #0f172a;
@@ -164,13 +164,39 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       'TMP': 'TE', 'STH': 'SH', 'EXO': 'EX', 'USG': 'US', 'ULG': 'UL',
       'UDS': 'UD', 'MMQ': 'MM', 'PO2': 'P2', 'PTK': 'PK', 'S99': 'S9',
       'S00': 'S0', 'UGL': 'UG', 'UNH': 'UH', 'TSB': 'TSTS', 'MPS': 'MS2',
-      'MP2': 'MS3', 'PLST': 'PLIST'
+      'MP2': 'MS3', 'PLST': 'LIST', 'PLIST': 'LIST'
     };
+
+    const SLD_CACHE_KEY = 'mtg_tcg_sld_cache_v1';
+    let sldCache = {};
+    try {
+      sldCache = JSON.parse(localStorage.getItem(SLD_CACHE_KEY) || '{}');
+    } catch {
+      sldCache = {};
+    }
+
+    function saveSldCache() {
+      try {
+        localStorage.setItem(SLD_CACHE_KEY, JSON.stringify(sldCache));
+      } catch (e) {
+        console.warn('Could not persist SLD cache:', e);
+      }
+    }
 
     function normalizeSetCode(rawSet) {
       if (!rawSet) return '';
       const clean = rawSet.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
       return SET_CODE_MAP[clean] || clean;
+    }
+
+    function normalizeCollectorNum(set, rawNum) {
+      const clean = (rawNum || '').trim();
+      if (!clean) return '';
+      if (set === 'LIST') {
+        const listMatch = clean.match(/^[A-Za-z0-9]{2,6}-(.+)$/);
+        return listMatch ? listMatch[1].trim() : clean;
+      }
+      return clean;
     }
 
     function cleanCardName(rawName) {
@@ -215,7 +241,8 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
           if (!isNaN(parsedQty) && parsedQty > 0) qty = parsedQty;
         }
         const set = idxSet !== -1 ? normalizeSetCode(cols[idxSet]) : '';
-        const num = idxNum !== -1 ? (cols[idxNum] || '').trim().replace(/^"|"$/g, '') : '';
+        const rawNum = idxNum !== -1 ? (cols[idxNum] || '').trim().replace(/^"|"$/g, '') : '';
+        const num = normalizeCollectorNum(set, rawNum);
         entries.push({ qty, name, set, num });
       }
       return { format: 'CSV Export', entries, warnings: [] };
@@ -240,9 +267,11 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
         const qtyMatch = line.match(/^(\d+)\s*[xX]?\s+(.+)$/);
         if (qtyMatch) { qty = parseInt(qtyMatch[1], 10); line = qtyMatch[2].trim(); }
 
-        let match = line.match(/^(.+?)\s+[\(\[]([A-Za-z0-9]{2,6})[\)\]]\s+([A-Za-z0-9\-★]+)$/);
+        let match = line.match(/^(.+?)\s+[\(\[]([A-Za-z0-9]{2,6})[\)\]]\s+(.+)$/);
         if (match) {
-          entries.push({ qty, name: cleanCardName(match[1]), set: normalizeSetCode(match[2]), num: match[3].trim() });
+          const set = normalizeSetCode(match[2]);
+          const num = normalizeCollectorNum(set, match[3]);
+          entries.push({ qty, name: cleanCardName(match[1]), set, num });
           continue;
         }
         match = line.match(/^(.+?)\s+[\(\[]([A-Za-z0-9]{2,6})[\)\]]$/);
@@ -252,7 +281,9 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
         }
         if (line.includes('|')) {
           const parts = line.split('|').map(p => p.trim());
-          entries.push({ qty, name: cleanCardName(parts[0]), set: normalizeSetCode(parts[1] || ''), num: (parts[2] || '').trim() });
+          const set = normalizeSetCode(parts[1] || '');
+          const num = normalizeCollectorNum(set, parts[2] || '');
+          entries.push({ qty, name: cleanCardName(parts[0]), set, num });
           continue;
         }
         if (line.length > 0) entries.push({ qty, name: cleanCardName(line), set: '', num: '' });
@@ -260,7 +291,115 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       return { format: 'Text List', entries, warnings };
     }
 
-    function convert() {
+    async function resolveSldEntries(entries) {
+      const uncachedNums = [];
+      const seenNums = new Set();
+
+      for (const item of entries) {
+        if (item.set === 'SLD' && item.num) {
+          const key = `sld|${item.num.toLowerCase()}`;
+          if (!sldCache[key] && !seenNums.has(item.num.toLowerCase())) {
+            seenNums.add(item.num.toLowerCase());
+            uncachedNums.push(item.num);
+          }
+        }
+      }
+
+      if (uncachedNums.length > 0) {
+        detectedFormat.textContent = 'Looking up SLD...';
+        const cardsByNum = new Map();
+
+        for (let i = 0; i < uncachedNums.length; i += 75) {
+          const chunk = uncachedNums.slice(i, i + 75);
+          try {
+            const res = await fetch('https://api.scryfall.com/cards/collection', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              },
+              body: JSON.stringify({
+                identifiers: chunk.map(cn => ({ set: 'sld', collector_number: cn }))
+              })
+            });
+            if (res.ok) {
+              const json = await res.json();
+              for (const card of (json.data || [])) {
+                if (card.collector_number) {
+                  cardsByNum.set(card.collector_number.toLowerCase(), card);
+                }
+              }
+            }
+          } catch (err) {
+            console.warn('Scryfall SLD batch lookup failed:', err);
+          }
+        }
+
+        const namesNeedingPrintCount = new Set();
+        for (const num of uncachedNums) {
+          const card = cardsByNum.get(num.toLowerCase());
+          if (card && !card.flavor_name && card.name) {
+            namesNeedingPrintCount.add(card.name);
+          }
+        }
+
+        const multiPrintNames = new Set();
+        for (const cardName of namesNeedingPrintCount) {
+          try {
+            const q = encodeURIComponent(`!"${cardName}" set:sld`);
+            const res = await fetch(`https://api.scryfall.com/cards/search?q=${q}&unique=prints`, {
+              headers: { 'Accept': 'application/json' }
+            });
+            if (res.ok) {
+              const json = await res.json();
+              if ((json.total_cards || 0) > 1) {
+                multiPrintNames.add(cardName.toLowerCase());
+              }
+            }
+          } catch (err) {
+            console.warn('Scryfall SLD print count lookup failed:', err);
+          }
+        }
+
+        let cacheUpdated = false;
+        for (const num of uncachedNums) {
+          const lowerNum = num.toLowerCase();
+          const key = `sld|${lowerNum}`;
+          const card = cardsByNum.get(lowerNum);
+          if (!card) continue;
+
+          if (card.flavor_name) {
+            sldCache[key] = `${card.flavor_name} - ${card.name}`;
+            cacheUpdated = true;
+          } else if (card.name && multiPrintNames.has(card.name.toLowerCase())) {
+            const digitsOnly = num.replace(/\D/g, '');
+            const padded = digitsOnly ? digitsOnly.padStart(4, '0') : num;
+            sldCache[key] = `${card.name} (${padded})`;
+            cacheUpdated = true;
+          } else if (card.name) {
+            sldCache[key] = card.name;
+            cacheUpdated = true;
+          }
+        }
+
+        if (cacheUpdated) saveSldCache();
+      }
+
+      return entries.map(item => {
+        if (item.set === 'SLD' && item.num) {
+          const resolvedName = sldCache[`sld|${item.num.toLowerCase()}`];
+          if (resolvedName) {
+            return { ...item, name: resolvedName };
+          }
+        }
+        return item;
+      });
+    }
+
+    let convertRunId = 0;
+
+    async function convert() {
+      const runId = ++convertRunId;
       const raw = inputBox.value.trim();
       if (!raw) {
         outputBox.value = ''; totalCardsEl.textContent = '0'; uniqueLinesEl.textContent = '0';
@@ -279,10 +418,12 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
         return;
       }
 
+      let finalEntries = await resolveSldEntries(parsed.entries);
+      if (runId !== convertRunId) return;
+
       detectedFormat.textContent = parsed.format;
       const includeSet = optIncludeSet.checked;
       const includeNum = optIncludeNum.checked;
-      let finalEntries = parsed.entries;
 
       if (optCombineDupes.checked) {
         const map = new Map();
