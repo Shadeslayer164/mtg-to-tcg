@@ -244,7 +244,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
     const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
     const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v4';
-    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v9';
+    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v10';
     const SETS_CACHE_KEY = 'mtg_tcg_sets_cache_v1';
     const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -326,6 +326,18 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       return digitsOnly ? digitsOnly.padStart(4, '0') : (cn || '');
     }
 
+    function hasEtchedFinish(card) {
+      if (!card) return false;
+      const effects = Array.isArray(card.frame_effects) ? card.frame_effects : [];
+      const promos = Array.isArray(card.promo_types) ? card.promo_types : [];
+      const finishes = Array.isArray(card.finishes) ? card.finishes : [];
+      return (
+        effects.includes('etched') ||
+        promos.includes('etched') ||
+        (finishes.length === 1 && finishes[0] === 'etched')
+      );
+    }
+
     function needsExtraNameDetails(card, setMetaMap = null) {
       if (!card) return false;
       if (card.layout === 'token' || card.layout === 'double_faced_token') return false;
@@ -342,13 +354,16 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       const effects = Array.isArray(card.frame_effects) ? card.frame_effects : [];
       const promos = Array.isArray(card.promo_types) ? card.promo_types : [];
       const releaseYear = parseInt((card.released_at || '').slice(0, 4), 10);
+      const isPhyrexian =
+        card.lang === 'ph' ||
+        promos.includes('phyrexian') ||
+        effects.includes('phyrexian');
 
       const hasTreatment =
-        promos.includes('phyrexian') ||
-        effects.includes('phyrexian') ||
+        isPhyrexian ||
         effects.includes('showcase') ||
         effects.includes('extendedart') ||
-        effects.includes('etched') ||
+        hasEtchedFinish(card) ||
         card.border_color === 'borderless' ||
         card.frame === 'future' ||
         (card.frame === '1997' && releaseYear >= 2004);
@@ -361,9 +376,13 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
       const effects = Array.isArray(card.frame_effects) ? card.frame_effects : [];
       const promos = Array.isArray(card.promo_types) ? card.promo_types : [];
+      const isPhyrexian =
+        card.lang === 'ph' ||
+        promos.includes('phyrexian') ||
+        effects.includes('phyrexian');
       const suffixes = [];
 
-      if (promos.includes('phyrexian') || effects.includes('phyrexian')) {
+      if (isPhyrexian) {
         suffixes.push('(Phyrexian)');
       } else if (effects.includes('showcase')) {
         suffixes.push('(Showcase)');
@@ -380,7 +399,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
         }
       }
 
-      if (effects.includes('etched')) {
+      if (hasEtchedFinish(card)) {
         suffixes.push('(Foil Etched)');
       }
 
@@ -684,7 +703,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
               : '';
             let multiPrintNum = '';
 
-            if (isSld && !isTokenCard && !flavorName && item.num && matchedCard.name) {
+            if (isSld && !flavorName && item.num && matchedCard.name) {
               const lowerCardName = matchedCard.name.toLowerCase();
 
               if (!sldPrintCache.has(lowerCardName)) {
@@ -770,7 +789,15 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
         }
 
         if (isTokenSet || item.isTokenFromSet) {
-          return { ...item, name: applyTitleFix(formatTokenName(name)), num };
+          name = formatTokenName(name);
+          if (item.set === 'SLD' && num) {
+            const mKey = `${item.set.toLowerCase()}|${num.toLowerCase()}`;
+            const cMeta = cardMetaCache[mKey];
+            if (cMeta && cMeta.multiPrintNum && !name.endsWith(`(${cMeta.multiPrintNum})`)) {
+              name = `${name} (${cMeta.multiPrintNum})`;
+            }
+          }
+          return { ...item, name: applyTitleFix(name), num };
         }
 
         if (item.set === 'LIST' && item.mimickedSet) {
