@@ -219,12 +219,16 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       'TMP': 'TE', 'STH': 'SH', 'EXO': 'EX', 'USG': 'US', 'ULG': 'UL',
       'UDS': 'UD', 'MMQ': 'MM', 'PO2': 'P2', 'PTK': 'PK', 'S99': 'S9',
       'S00': 'S0', 'UGL': 'UG', 'UNH': 'UH', 'TSB': 'TSTS', 'MPS': 'MS2',
-      'MP2': 'MS3', 'PLST': 'LIST'
+      'MP2': 'MS3', 'PLST': 'LIST', 'MB2': 'MYB'
     };
 
     const REVERSE_SET_MAP = {
-      'LIST': 'plst'
+      'LIST': 'plst',
+      'MYB': 'mb2'
     };
+
+    // Sets where TCGplayer Mass Entry matches by [SET] without trailing collector number
+    const OMIT_NUM_SETS = new Set(['LIST', 'MYB']);
 
     // Exact catalog title fixes for one-off TCGplayer database typos
     const TCG_TITLE_FIXES = {
@@ -235,19 +239,28 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       'transform', 'modal_dfc', 'meld', 'reversible_card', 'double_faced_token'
     ]);
 
-    const SLD_CACHE_KEY = 'mtg_tcg_sld_cache_v4';
+    const SLD_CACHE_KEY = 'mtg_tcg_sld_cache_v5';
     const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
-    const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v2';
+    const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v3';
     const TREATMENT_CACHE_KEY = 'mtg_tcg_treatment_cache_v1';
+    const SETS_CACHE_KEY = 'mtg_tcg_sets_cache_v1';
+    const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
     let sldCache = {};
     let plstMultiCache = {};
     let dfcCache = {};
     let treatmentCache = {};
+    let setsCache = { updatedAt: 0, sets: {} };
     try { sldCache = JSON.parse(localStorage.getItem(SLD_CACHE_KEY) || '{}'); } catch { sldCache = {}; }
     try { plstMultiCache = JSON.parse(localStorage.getItem(PLST_MULTI_CACHE_KEY) || '{}'); } catch { plstMultiCache = {}; }
     try { dfcCache = JSON.parse(localStorage.getItem(DFC_CACHE_KEY) || '{}'); } catch { dfcCache = {}; }
     try { treatmentCache = JSON.parse(localStorage.getItem(TREATMENT_CACHE_KEY) || '{}'); } catch { treatmentCache = {}; }
+    try {
+      const parsedSets = JSON.parse(localStorage.getItem(SETS_CACHE_KEY) || '{}');
+      if (parsedSets && parsedSets.sets) setsCache = parsedSets;
+    } catch {
+      setsCache = { updatedAt: 0, sets: {} };
+    }
 
     function saveCaches() {
       try {
@@ -255,9 +268,39 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
         localStorage.setItem(PLST_MULTI_CACHE_KEY, JSON.stringify(plstMultiCache));
         localStorage.setItem(DFC_CACHE_KEY, JSON.stringify(dfcCache));
         localStorage.setItem(TREATMENT_CACHE_KEY, JSON.stringify(treatmentCache));
+        localStorage.setItem(SETS_CACHE_KEY, JSON.stringify(setsCache));
       } catch (e) {
         console.warn('Could not persist Scryfall cache:', e);
       }
+    }
+
+    async function ensureSetsMetadata() {
+      const now = Date.now();
+      if (setsCache.updatedAt && (now - setsCache.updatedAt) < SETS_TTL_MS && Object.keys(setsCache.sets).length > 0) {
+        return setsCache.sets;
+      }
+      try {
+        const res = await fetch('https://api.scryfall.com/sets', {
+          headers: { 'Accept': 'application/json' }
+        });
+        if (res.ok) {
+          const json = await res.json();
+          const map = {};
+          for (const s of (json.data || [])) {
+            if (s.code) {
+              map[s.code.toUpperCase()] = {
+                type: s.set_type || '',
+                parent: (s.parent_set_code || '').toUpperCase()
+              };
+            }
+          }
+          setsCache = { updatedAt: now, sets: map };
+          saveCaches();
+        }
+      } catch (err) {
+        console.warn('Scryfall /sets fetch failed:', err);
+      }
+      return setsCache.sets;
     }
 
     function setLoading(isLoading) {
@@ -268,6 +311,11 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
     function applyTitleFix(name) {
       return TCG_TITLE_FIXES[name.toLowerCase()] || name;
+    }
+
+    function formatTokenName(name) {
+      if (!name) return name;
+      return /\btoken\b/i.test(name) ? name : `${name} Token`;
     }
 
     // Strip foil/promo symbols (e.g. "1587★" -> "1587") so foil variants of the same drop aren't counted as separate printings
@@ -302,6 +350,9 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
           num: '',
           mimickedSet: listMatch ? listMatch[1].toUpperCase() : ''
         };
+      }
+      if (OMIT_NUM_SETS.has(set)) {
+        return { num: '', mimickedSet: '' };
       }
       return { num: clean, mimickedSet: '' };
     }
@@ -399,6 +450,23 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
     }
 
     async function resolveSpecialEntries(entries, runId) {
+      const setsNeedFetch = !setsCache.updatedAt || (Date.now() - setsCache.updatedAt) >= SETS_TTL_MS || Object.keys(setsCache.sets).length === 0;
+      if (setsNeedFetch) {
+        setLoading(true);
+        detectedFormat.textContent = 'Syncing set list...';
+      }
+      const setMetaMap = await ensureSetsMetadata();
+
+      // Normalize promo collector numbers (e.g. "167p" -> "167") using /sets metadata
+      const normalizedEntries = entries.map(item => {
+        const meta = item.set ? setMetaMap[item.set] : null;
+        if (meta && meta.type === 'promo' && item.num) {
+          const strippedNum = item.num.replace(/^(\d+)[ps]$/i, '$1');
+          return { ...item, num: strippedNum };
+        }
+        return item;
+      });
+
       const uncachedSldNums = [];
       const seenSldNums = new Set();
       const uncachedListNames = [];
@@ -408,7 +476,10 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       const uncachedTreatmentItems = [];
       const seenTreatmentKeys = new Set();
 
-      for (const item of entries) {
+      for (const item of normalizedEntries) {
+        const meta = item.set ? setMetaMap[item.set] : null;
+        const isTokenSet = meta && meta.type === 'token';
+
         if (item.set === 'SLD' && item.num) {
           const lowerNum = item.num.toLowerCase();
           if (!sldCache[`sld|${lowerNum}`] && !seenSldNums.has(lowerNum)) {
@@ -421,7 +492,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
             seenListNames.add(lowerName);
             uncachedListNames.push(item.name);
           }
-        } else if (item.set && item.num) {
+        } else if (item.set && item.num && !isTokenSet) {
           const tKey = `${item.set.toLowerCase()}|${item.num.toLowerCase()}`;
           if (treatmentCache[tKey] === undefined && !seenTreatmentKeys.has(tKey)) {
             seenTreatmentKeys.add(tKey);
@@ -451,6 +522,88 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
       try {
         let cacheUpdated = false;
+
+        if (uncachedDfcItems.length > 0) {
+          for (let i = 0; i < uncachedDfcItems.length; i += 75) {
+            const chunk = uncachedDfcItems.slice(i, i + 75);
+            try {
+              const res = await fetch('https://api.scryfall.com/cards/collection', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                },
+                body: JSON.stringify({
+                  identifiers: chunk.map(item => {
+                    if (item.set && item.num) {
+                      const scrySet = (REVERSE_SET_MAP[item.set] || item.set).toLowerCase();
+                      return { set: scrySet, collector_number: item.num };
+                    }
+                    return { name: item.name.split(' // ')[0].trim() };
+                  })
+                })
+              });
+              if (res.ok) {
+                const json = await res.json();
+                const foundCards = json.data || [];
+                const stillMissing = [];
+
+                for (const item of chunk) {
+                  const frontInput = item.name.split(' // ')[0].trim().toLowerCase();
+                  const scrySet = item.set ? (REVERSE_SET_MAP[item.set] || item.set).toLowerCase() : '';
+                  const matchedCard = foundCards.find(c =>
+                    (scrySet && item.num && c.set === scrySet && c.collector_number?.toLowerCase() === item.num.toLowerCase()) ||
+                    (c.name && c.name.split(' // ')[0].trim().toLowerCase() === frontInput)
+                  );
+                  if (matchedCard) {
+                    const isDoubleSided = DOUBLE_SIDED_LAYOUTS.has(matchedCard.layout);
+                    const frontName = Array.isArray(matchedCard.card_faces) && matchedCard.card_faces[0]?.name
+                      ? matchedCard.card_faces[0].name
+                      : matchedCard.name.split(' // ')[0].trim();
+                    dfcCache[item.name.toLowerCase()] = isDoubleSided ? frontName : matchedCard.name;
+                    cacheUpdated = true;
+                  } else {
+                    stillMissing.push(item);
+                  }
+                }
+
+                // Fallback by front-face name if { set, collector_number } missed (e.g., newer sets)
+                if (stillMissing.length > 0) {
+                  const fallbackRes = await fetch('https://api.scryfall.com/cards/collection', {
+                    method: 'POST',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({
+                      identifiers: stillMissing.map(item => ({ name: item.name.split(' // ')[0].trim() }))
+                    })
+                  });
+                  if (fallbackRes.ok) {
+                    const fallbackJson = await fallbackRes.json();
+                    const fallbackCards = fallbackJson.data || [];
+                    for (const item of stillMissing) {
+                      const frontInput = item.name.split(' // ')[0].trim().toLowerCase();
+                      const matchedCard = fallbackCards.find(c =>
+                        c.name && c.name.split(' // ')[0].trim().toLowerCase() === frontInput
+                      );
+                      if (matchedCard) {
+                        const isDoubleSided = DOUBLE_SIDED_LAYOUTS.has(matchedCard.layout);
+                        const frontName = Array.isArray(matchedCard.card_faces) && matchedCard.card_faces[0]?.name
+                          ? matchedCard.card_faces[0].name
+                          : matchedCard.name.split(' // ')[0].trim();
+                        dfcCache[item.name.toLowerCase()] = isDoubleSided ? frontName : matchedCard.name;
+                        cacheUpdated = true;
+                      }
+                    }
+                  }
+                }
+              }
+            } catch (err) {
+              console.warn('Scryfall DFC batch lookup failed:', err);
+            }
+          }
+        }
 
         if (uncachedTreatmentItems.length > 0) {
           for (let i = 0; i < uncachedTreatmentItems.length; i += 75) {
@@ -489,52 +642,6 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
           }
         }
 
-        if (uncachedDfcItems.length > 0) {
-          for (let i = 0; i < uncachedDfcItems.length; i += 75) {
-            const chunk = uncachedDfcItems.slice(i, i + 75);
-            try {
-              const res = await fetch('https://api.scryfall.com/cards/collection', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Accept': 'application/json'
-                },
-                body: JSON.stringify({
-                  identifiers: chunk.map(item => {
-                    if (item.set && item.num) {
-                      const scrySet = (REVERSE_SET_MAP[item.set] || item.set).toLowerCase();
-                      return { set: scrySet, collector_number: item.num };
-                    }
-                    return { name: item.name.split(' // ')[0].trim() };
-                  })
-                })
-              });
-              if (res.ok) {
-                const json = await res.json();
-                const foundCards = json.data || [];
-                for (const item of chunk) {
-                  const frontInput = item.name.split(' // ')[0].trim().toLowerCase();
-                  const scrySet = item.set ? (REVERSE_SET_MAP[item.set] || item.set).toLowerCase() : '';
-                  const matchedCard = foundCards.find(c =>
-                    (scrySet && item.num && c.set === scrySet && c.collector_number?.toLowerCase() === item.num.toLowerCase()) ||
-                    (c.name && c.name.split(' // ')[0].trim().toLowerCase() === frontInput)
-                  );
-                  if (matchedCard) {
-                    const isDoubleSided = DOUBLE_SIDED_LAYOUTS.has(matchedCard.layout);
-                    const frontName = Array.isArray(matchedCard.card_faces) && matchedCard.card_faces[0]?.name
-                      ? matchedCard.card_faces[0].name
-                      : matchedCard.name.split(' // ')[0].trim();
-                    dfcCache[item.name.toLowerCase()] = isDoubleSided ? frontName : matchedCard.name;
-                    cacheUpdated = true;
-                  }
-                }
-              }
-            } catch (err) {
-              console.warn('Scryfall DFC batch lookup failed:', err);
-            }
-          }
-        }
-
         if (uncachedSldNums.length > 0) {
           const cardsByNum = new Map();
 
@@ -567,7 +674,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
           const namesNeedingPrintCount = new Set();
           for (const num of uncachedSldNums) {
             const card = cardsByNum.get(num.toLowerCase());
-            if (card && !card.flavor_name && card.name) {
+            if (card && !card.flavor_name && card.name && card.layout !== 'token' && card.layout !== 'double_faced_token') {
               namesNeedingPrintCount.add(card.name);
             }
           }
@@ -602,7 +709,10 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
             const card = cardsByNum.get(lowerNum);
             if (!card) continue;
 
-            if (card.flavor_name) {
+            if (card.layout === 'token' || card.layout === 'double_faced_token') {
+              sldCache[key] = applyTitleFix(formatTokenName(card.name));
+              cacheUpdated = true;
+            } else if (card.flavor_name) {
               sldCache[key] = applyTitleFix(`${card.flavor_name} - ${card.name}`);
               cacheUpdated = true;
             } else if (card.name && multiPrintSldNames.has(card.name.toLowerCase())) {
@@ -640,16 +750,22 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
         if (cacheUpdated) saveCaches();
       } finally {
-        if (needsNetwork && runId === convertRunId) {
+        if ((needsNetwork || setsNeedFetch) && runId === convertRunId) {
           setLoading(false);
         }
       }
 
-      return entries.map(item => {
+      return normalizedEntries.map(item => {
         let name = item.name;
+        const meta = item.set ? setMetaMap[item.set] : null;
+        const isTokenSet = meta && meta.type === 'token';
 
         if (name.includes(' // ') && dfcCache[name.toLowerCase()]) {
           name = dfcCache[name.toLowerCase()];
+        }
+
+        if (isTokenSet) {
+          return { ...item, name: applyTitleFix(formatTokenName(name)) };
         }
 
         if (item.set === 'SLD' && item.num) {
