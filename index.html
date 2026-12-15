@@ -186,7 +186,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       'archangel of tunes - archangel of thune': 'Archangel of Tunes  - Archangel of Thune'
     };
 
-    const SLD_CACHE_KEY = 'mtg_tcg_sld_cache_v2';
+    const SLD_CACHE_KEY = 'mtg_tcg_sld_cache_v3';
     const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
 
     let sldCache = {};
@@ -219,15 +219,6 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
     function applyTitleFix(name) {
       return TCG_TITLE_FIXES[name.toLowerCase()] || name;
-    }
-
-    function getSldTreatmentKey(card) {
-      if (card.flavor_name) return `flavor:${card.flavor_name.toLowerCase()}`;
-      const effects = Array.isArray(card.frame_effects) ? card.frame_effects : [];
-      if (card.border_color === 'borderless') return 'borderless';
-      if (card.frame === '1997') return 'retro';
-      if (effects.includes('extendedart')) return 'extendedart';
-      return 'standard';
     }
 
     function normalizeSetCode(rawSet) {
@@ -409,8 +400,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
             }
           }
 
-          // Map of `${cardName.toLowerCase()}|${treatmentKey}` -> count of SLD printings in that treatment
-          const treatmentCounts = new Map();
+          const multiPrintSldNames = new Set();
           for (const cardName of namesNeedingPrintCount) {
             try {
               const q = encodeURIComponent(`!"${cardName}" set:sld`);
@@ -419,10 +409,11 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
               });
               if (res.ok) {
                 const json = await res.json();
-                for (const printing of (json.data || [])) {
-                  if (!printing.name || printing.name.toLowerCase() !== cardName.toLowerCase()) continue;
-                  const tKey = `${cardName.toLowerCase()}|${getSldTreatmentKey(printing)}`;
-                  treatmentCounts.set(tKey, (treatmentCounts.get(tKey) || 0) + 1);
+                const exactMatches = (json.data || []).filter(
+                  c => c.name && c.name.toLowerCase() === cardName.toLowerCase()
+                );
+                if (exactMatches.length > 1) {
+                  multiPrintSldNames.add(cardName.toLowerCase());
                 }
               }
             } catch (err) {
@@ -439,16 +430,13 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
             if (card.flavor_name) {
               sldCache[key] = applyTitleFix(`${card.flavor_name} - ${card.name}`);
               cacheUpdated = true;
+            } else if (card.name && multiPrintSldNames.has(card.name.toLowerCase())) {
+              const digitsOnly = num.replace(/\D/g, '');
+              const padded = digitsOnly ? digitsOnly.padStart(4, '0') : num;
+              sldCache[key] = applyTitleFix(`${card.name} (${padded})`);
+              cacheUpdated = true;
             } else if (card.name) {
-              const tKey = `${card.name.toLowerCase()}|${getSldTreatmentKey(card)}`;
-              const sameTreatmentCount = treatmentCounts.get(tKey) || 1;
-              if (sameTreatmentCount > 1) {
-                const digitsOnly = num.replace(/\D/g, '');
-                const padded = digitsOnly ? digitsOnly.padStart(4, '0') : num;
-                sldCache[key] = applyTitleFix(`${card.name} (${padded})`);
-              } else {
-                sldCache[key] = applyTitleFix(card.name);
-              }
+              sldCache[key] = applyTitleFix(card.name);
               cacheUpdated = true;
             }
           }
