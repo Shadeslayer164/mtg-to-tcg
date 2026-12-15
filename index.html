@@ -244,7 +244,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
     const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
     const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v4';
-    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v7';
+    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v8';
     const SETS_CACHE_KEY = 'mtg_tcg_sets_cache_v1';
     const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -677,9 +677,8 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
             const isTokenCard = matchedCard.layout === 'token' || matchedCard.layout === 'double_faced_token';
             const isSld = item.set === 'SLD';
-            const canAddDetails = needsExtraNameDetails(matchedCard, setMetaMap);
             const suffixes = detectTreatmentSuffixes(matchedCard, setMetaMap);
-            const flavorName = (!isTokenCard && (canAddDetails || isSld) && matchedCard.flavor_name)
+            const flavorName = (!isTokenCard && matchedCard.flavor_name)
               ? matchedCard.flavor_name
               : '';
             let multiPrintNum = '';
