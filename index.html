@@ -253,7 +253,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
     const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
     const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v4';
-    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v15';
+    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v16';
     const SETS_CACHE_KEY = 'mtg_tcg_sets_cache_v2';
     const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -396,7 +396,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
         effects.includes('showcase') ||
         effects.includes('extendedart') ||
         hasEtchedFinish(card) ||
-        card.border_color === 'borderless' ||
+        (card.border_color === 'borderless' && upperSet !== 'SLD') ||
         card.frame === 'future' ||
         (card.frame === '1997' && releaseYear >= 2004);
 
@@ -406,6 +406,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
     function detectTreatmentSuffixes(card, setMetaMap = null) {
       if (!needsExtraNameDetails(card, setMetaMap)) return [];
 
+      const upperSet = (card.set || '').toUpperCase();
       const effects = Array.isArray(card.frame_effects) ? card.frame_effects : [];
       const promos = Array.isArray(card.promo_types) ? card.promo_types : [];
       const isPhyrexian =
@@ -420,7 +421,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
         suffixes.push('(Showcase)');
       } else if (effects.includes('extendedart')) {
         suffixes.push('(Extended Art)');
-      } else if (card.border_color === 'borderless') {
+      } else if (card.border_color === 'borderless' && upperSet !== 'SLD') {
         suffixes.push('(Borderless)');
       } else if (card.frame === 'future') {
         suffixes.push('(Future Sight)');
