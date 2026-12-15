@@ -244,7 +244,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
     const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
     const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v4';
-    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v10';
+    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v11';
     const SETS_CACHE_KEY = 'mtg_tcg_sets_cache_v1';
     const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -680,7 +680,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
                   if (matchedCard) {
                     matchedCardsByKey.set(item.mKey, matchedCard);
                   } else {
-                    cardMetaCache[item.mKey] = { flavorName: '', suffixes: [], multiPrintNum: '', isPromo: false };
+                    cardMetaCache[item.mKey] = { flavorName: '', suffixes: [], multiPrintNum: '', isPromo: false, isToken: false };
                     cacheUpdated = true;
                   }
                 }
@@ -744,7 +744,8 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
               flavorName,
               suffixes,
               multiPrintNum,
-              isPromo: Boolean(matchedCard.promo === true)
+              isPromo: Boolean(matchedCard.promo === true),
+              isToken: isTokenCard
             };
             cacheUpdated = true;
           }
@@ -783,19 +784,22 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
         let num = item.num;
         const meta = item.set ? setMetaMap[item.set] : null;
         const isTokenSet = meta && meta.type === 'token';
+        const mKey = item.set
+          ? (item.num
+            ? `${item.set.toLowerCase()}|${item.num.toLowerCase()}`
+            : `${item.set.toLowerCase()}|name|${name.split(' // ')[0].trim().toLowerCase()}`)
+          : '';
+        const cMeta = mKey ? cardMetaCache[mKey] : null;
+        const isTokenEntry = Boolean(isTokenSet || item.isTokenFromSet || (cMeta && cMeta.isToken));
 
         if (name.includes(' // ')) {
           name = dfcCache[name.toLowerCase()] || name.split(' // ')[0].trim();
         }
 
-        if (isTokenSet || item.isTokenFromSet) {
+        if (isTokenEntry) {
           name = formatTokenName(name);
-          if (item.set === 'SLD' && num) {
-            const mKey = `${item.set.toLowerCase()}|${num.toLowerCase()}`;
-            const cMeta = cardMetaCache[mKey];
-            if (cMeta && cMeta.multiPrintNum && !name.endsWith(`(${cMeta.multiPrintNum})`)) {
-              name = `${name} (${cMeta.multiPrintNum})`;
-            }
+          if (item.set === 'SLD' && num && cMeta && cMeta.multiPrintNum && !name.endsWith(`(${cMeta.multiPrintNum})`)) {
+            name = `${name} (${cMeta.multiPrintNum})`;
           }
           return { ...item, name: applyTitleFix(name), num };
         }
@@ -804,26 +808,20 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
           if (plstMultiCache[name.toLowerCase()] === true) {
             return { ...item, name: applyTitleFix(`${name} (${item.mimickedSet})`), num };
           }
-        } else if (item.set) {
-          const mKey = item.num
-            ? `${item.set.toLowerCase()}|${item.num.toLowerCase()}`
-            : `${item.set.toLowerCase()}|name|${name.split(' // ')[0].trim().toLowerCase()}`;
-          const cMeta = cardMetaCache[mKey];
-          if (cMeta) {
-            if (cMeta.isPromo && num) {
-              num = num.replace(/[^0-9]/g, '');
+        } else if (item.set && cMeta) {
+          if (cMeta.isPromo && num) {
+            num = num.replace(/[^0-9]/g, '');
+          }
+          if (cMeta.flavorName && !name.toLowerCase().startsWith(`${cMeta.flavorName.toLowerCase()} - `)) {
+            name = `${cMeta.flavorName} - ${name}`;
+          }
+          for (const suffix of (cMeta.suffixes || [])) {
+            if (!name.toLowerCase().includes(suffix.toLowerCase())) {
+              name = `${name} ${suffix}`;
             }
-            if (cMeta.flavorName && !name.toLowerCase().startsWith(`${cMeta.flavorName.toLowerCase()} - `)) {
-              name = `${cMeta.flavorName} - ${name}`;
-            }
-            for (const suffix of (cMeta.suffixes || [])) {
-              if (!name.toLowerCase().includes(suffix.toLowerCase())) {
-                name = `${name} ${suffix}`;
-              }
-            }
-            if (cMeta.multiPrintNum && !name.endsWith(`(${cMeta.multiPrintNum})`)) {
-              name = `${name} (${cMeta.multiPrintNum})`;
-            }
+          }
+          if (cMeta.multiPrintNum && !name.endsWith(`(${cMeta.multiPrintNum})`)) {
+            name = `${name} (${cMeta.multiPrintNum})`;
           }
         }
         return { ...item, name: applyTitleFix(name), num };
