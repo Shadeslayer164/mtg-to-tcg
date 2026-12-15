@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="MTG → TCG" />
   <title>MTG List → TCGplayer Converter</title>
+  <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230f172a'/%3E%3Crect x='64' y='64' width='384' height='384' rx='80' fill='%231e293b' stroke='%2338bdf8' stroke-width='16'/%3E%3Ctext x='256' y='225' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='96' fill='%23f8fafc'%3EMTG%3C/text%3E%3Ctext x='256' y='345' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='88' fill='%2338bdf8'%3E%E2%86%92 TCG%3C/text%3E%3C/svg%3E" />
   <style>
     :root {
@@ -98,12 +99,12 @@
     </header>
 
     <div class="card">
-      <label for="inputBox">Paste ManaBox / Mythic Tools text or CSV (or load a file)</label>
+      <label for="inputBox">Paste ManaBox / Mythic Tools text or CSV (or share/load a file)</label>
       <textarea id="inputBox" placeholder="Examples:
 1 Sol Ring (CMM) 410
 2 Lightning Bolt [2X2] 117 *F*
 1x Rhystic Study (WOT) 25
-Or paste raw CSV export from ManaBox / Mythic Tools..."></textarea>
+Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
       <div class="options">
         <label class="opt-item"><input type="checkbox" id="optIncludeSet" checked /> Include [SET]</label>
@@ -139,6 +140,10 @@ Or paste raw CSV export from ManaBox / Mythic Tools..."></textarea>
   <div class="toast" id="toast">Copied to clipboard!</div>
 
   <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch((err) => console.error('SW registration failed:', err));
+    }
+
     const inputBox = document.getElementById('inputBox');
     const outputBox = document.getElementById('outputBox');
     const detectedFormat = document.getElementById('detectedFormat');
@@ -305,6 +310,37 @@ Or paste raw CSV export from ManaBox / Mythic Tools..."></textarea>
       uniqueLinesEl.textContent = formattedLines.length;
       warningBox.style.display = 'none';
     }
+
+    async function loadSharedPayload() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('loadshare') === '1' && 'caches' in window) {
+        try {
+          const cache = await caches.open('mtg-tcg-share-tmp');
+          const res = await cache.match('/shared-payload');
+          if (res) {
+            const text = await res.text();
+            await cache.delete('/shared-payload');
+            if (text && text.trim()) {
+              inputBox.value = text.trim();
+              convert();
+            }
+          }
+        } catch (e) {
+          console.error('Failed loading shared payload:', e);
+        }
+        window.history.replaceState({}, document.title, window.location.pathname);
+        return;
+      }
+
+      const fallbackText = params.get('text') || params.get('url') || params.get('title') || '';
+      if (fallbackText.trim()) {
+        inputBox.value = fallbackText.trim();
+        convert();
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    }
+
+    loadSharedPayload();
 
     document.getElementById('convertBtn').addEventListener('click', convert);
     optIncludeSet.addEventListener('change', () => { if (!optIncludeSet.checked) optIncludeNum.checked = false; convert(); });
