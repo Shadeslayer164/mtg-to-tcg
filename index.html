@@ -132,7 +132,6 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       <div class="options">
         <label class="opt-item"><input type="checkbox" id="optIncludeSet" checked /> Include [SET]</label>
         <label class="opt-item"><input type="checkbox" id="optIncludeNum" checked /> Include Collector #</label>
-        <label class="opt-item"><input type="checkbox" id="optCombineDupes" /> Combine identical lines</label>
       </div>
 
       <div class="row">
@@ -178,7 +177,6 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
     const warningBox = document.getElementById('warningBox');
     const optIncludeSet = document.getElementById('optIncludeSet');
     const optIncludeNum = document.getElementById('optIncludeNum');
-    const optCombineDupes = document.getElementById('optCombineDupes');
     const convertBtn = document.getElementById('convertBtn');
     const convertBtnLabel = document.getElementById('convertBtnLabel');
     const installBtn = document.getElementById('installBtn');
@@ -227,7 +225,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
     };
 
     // Sets where TCGplayer Mass Entry matches by [SET] without trailing collector number
-    const OMIT_NUM_SETS = new Set(['LIST', 'MYB', 'MB2']);
+    const OMIT_NUM_SETS = new Set(['LIST', 'MYB', 'MB2', 'MBC']);
 
     // Sets where TCGplayer uses base title without (Retro Frame)/(Borderless) suffix
     const SKIP_TREATMENT_SETS = new Set(['SOA', 'BRR', 'MUL', 'WOT', 'OTP', 'SPG', 'TSB', 'TSTS']);
@@ -459,10 +457,10 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       }
       const setMetaMap = await ensureSetsMetadata();
 
-      // Normalize Promo Pack sets (e.g., PDMU 167p -> "Name (Promo Pack) [DMU]" without collector number)
+      // Normalize Promo Pack sets via Scryfall set_type === 'promo' and parent_set_code
       const normalizedEntries = entries.map(item => {
         const meta = item.set ? setMetaMap[item.set] : null;
-        if (meta && meta.type === 'promo' && meta.parent && /^P[A-Z0-9]{3,}$/.test(item.set)) {
+        if (meta && meta.type === 'promo' && meta.parent) {
           const baseName = item.name.includes(' // ') ? item.name.split(' // ')[0].trim() : item.name;
           const promoName = /\(promo pack\)/i.test(baseName) ? baseName : `${baseName} (Promo Pack)`;
           return { ...item, name: promoName, set: meta.parent, num: '', isPromoPack: true };
@@ -771,22 +769,12 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
         return;
       }
 
-      let finalEntries = await resolveSpecialEntries(parsed.entries, runId);
+      const finalEntries = await resolveSpecialEntries(parsed.entries, runId);
       if (runId !== convertRunId) return;
 
       detectedFormat.textContent = parsed.format;
       const includeSet = optIncludeSet.checked;
       const includeNum = optIncludeNum.checked;
-
-      if (optCombineDupes.checked) {
-        const map = new Map();
-        for (const item of finalEntries) {
-          const key = `${item.name.toLowerCase()}|${includeSet ? item.set : ''}|${(includeSet && includeNum) ? item.num : ''}`;
-          if (map.has(key)) map.get(key).qty += item.qty;
-          else map.set(key, { ...item });
-        }
-        finalEntries = Array.from(map.values());
-      }
 
       let totalCards = 0;
       const formattedLines = finalEntries.map(item => {
@@ -839,7 +827,6 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
     convertBtn.addEventListener('click', convert);
     optIncludeSet.addEventListener('change', () => { if (!optIncludeSet.checked) optIncludeNum.checked = false; convert(); });
     optIncludeNum.addEventListener('change', () => { if (optIncludeNum.checked) optIncludeSet.checked = true; convert(); });
-    optCombineDupes.addEventListener('change', convert);
 
     let debounceTimer;
     inputBox.addEventListener('input', () => { clearTimeout(debounceTimer); debounceTimer = setTimeout(convert, 250); });
