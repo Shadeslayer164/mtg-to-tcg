@@ -26,7 +26,7 @@
   "icons": [
     {
       "src": "https://shadeslayer164.github.io/mtg-to-tcg/icon.png",
-      "sizes": "512x512",
+      "sizes": "2048x2048",
       "type": "image/png",
       "purpose": "any"
     }
