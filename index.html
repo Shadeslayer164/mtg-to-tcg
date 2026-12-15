@@ -59,11 +59,20 @@
       appearance: none; border: none; border-radius: 10px; padding: 10px 14px;
       font-size: 0.9rem; font-weight: 600; cursor: pointer;
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: opacity 0.15s ease, transform 0.1s ease;
     }
     button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.75; cursor: wait; transform: none; }
     .btn-primary { background: var(--accent); color: #082f49; flex: 1; min-width: 130px; }
     .btn-secondary { background: var(--surface-2); color: var(--text); }
     .btn-success { background: var(--success); color: #052e16; flex: 1; min-width: 150px; }
+    .spinner {
+      width: 15px; height: 15px; border: 2px solid rgba(8, 47, 73, 0.25);
+      border-top-color: #082f49; border-radius: 50%;
+      animation: spin 0.7s linear infinite; display: none;
+    }
+    .btn-primary.is-loading .spinner { display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
     .options {
       display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px;
       padding-top: 10px; border-top: 1px solid var(--surface-2); font-size: 0.83rem; color: var(--muted);
@@ -113,7 +122,10 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       </div>
 
       <div class="row">
-        <button class="btn-primary" id="convertBtn">Convert</button>
+        <button class="btn-primary" id="convertBtn">
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="convertBtnLabel">Convert</span>
+        </button>
         <label class="file-label" for="fileInput">Import File</label>
         <input type="file" id="fileInput" accept=".txt,.csv,.dec,.dek" />
         <button class="btn-secondary" id="clearBtn">Clear</button>
@@ -153,6 +165,8 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
     const optIncludeSet = document.getElementById('optIncludeSet');
     const optIncludeNum = document.getElementById('optIncludeNum');
     const optCombineDupes = document.getElementById('optCombineDupes');
+    const convertBtn = document.getElementById('convertBtn');
+    const convertBtnLabel = document.getElementById('convertBtnLabel');
     const toast = document.getElementById('toast');
 
     const SET_CODE_MAP = {
@@ -167,7 +181,12 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       'MP2': 'MS3', 'PLST': 'LIST'
     };
 
-    const SLD_CACHE_KEY = 'mtg_tcg_sld_cache_v1';
+    // Exact catalog title fixes for one-off TCGplayer database typos
+    const TCG_TITLE_FIXES = {
+      'archangel of tunes - archangel of thune': 'Archangel of Tunes  - Archangel of Thune'
+    };
+
+    const SLD_CACHE_KEY = 'mtg_tcg_sld_cache_v2';
     const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
 
     let sldCache = {};
@@ -190,6 +209,25 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       } catch (e) {
         console.warn('Could not persist Scryfall cache:', e);
       }
+    }
+
+    function setLoading(isLoading) {
+      convertBtn.disabled = isLoading;
+      convertBtn.classList.toggle('is-loading', isLoading);
+      convertBtnLabel.textContent = isLoading ? 'Converting...' : 'Convert';
+    }
+
+    function applyTitleFix(name) {
+      return TCG_TITLE_FIXES[name.toLowerCase()] || name;
+    }
+
+    function getSldTreatmentKey(card) {
+      if (card.flavor_name) return `flavor:${card.flavor_name.toLowerCase()}`;
+      const effects = Array.isArray(card.frame_effects) ? card.frame_effects : [];
+      if (card.border_color === 'borderless') return 'borderless';
+      if (card.frame === '1997') return 'retro';
+      if (effects.includes('extendedart')) return 'extendedart';
+      return 'standard';
     }
 
     function normalizeSetCode(rawSet) {
@@ -303,7 +341,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       return { format: 'Text List', entries, warnings };
     }
 
-    async function resolveSpecialEntries(entries) {
+    async function resolveSpecialEntries(entries, runId) {
       const uncachedSldNums = [];
       const seenSldNums = new Set();
       const uncachedListNames = [];
@@ -325,113 +363,130 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
         }
       }
 
-      let cacheUpdated = false;
-
-      if (uncachedSldNums.length > 0 || uncachedListNames.length > 0) {
+      const needsNetwork = uncachedSldNums.length > 0 || uncachedListNames.length > 0;
+      if (needsNetwork) {
+        setLoading(true);
         detectedFormat.textContent = 'Looking up cards...';
       }
 
-      if (uncachedSldNums.length > 0) {
-        const cardsByNum = new Map();
+      try {
+        let cacheUpdated = false;
 
-        for (let i = 0; i < uncachedSldNums.length; i += 75) {
-          const chunk = uncachedSldNums.slice(i, i + 75);
-          try {
-            const res = await fetch('https://api.scryfall.com/cards/collection', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-              },
-              body: JSON.stringify({
-                identifiers: chunk.map(cn => ({ set: 'sld', collector_number: cn }))
-              })
-            });
-            if (res.ok) {
-              const json = await res.json();
-              for (const card of (json.data || [])) {
-                if (card.collector_number) {
-                  cardsByNum.set(card.collector_number.toLowerCase(), card);
+        if (uncachedSldNums.length > 0) {
+          const cardsByNum = new Map();
+
+          for (let i = 0; i < uncachedSldNums.length; i += 75) {
+            const chunk = uncachedSldNums.slice(i, i + 75);
+            try {
+              const res = await fetch('https://api.scryfall.com/cards/collection', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                },
+                body: JSON.stringify({
+                  identifiers: chunk.map(cn => ({ set: 'sld', collector_number: cn }))
+                })
+              });
+              if (res.ok) {
+                const json = await res.json();
+                for (const card of (json.data || [])) {
+                  if (card.collector_number) {
+                    cardsByNum.set(card.collector_number.toLowerCase(), card);
+                  }
                 }
               }
+            } catch (err) {
+              console.warn('Scryfall SLD batch lookup failed:', err);
             }
-          } catch (err) {
-            console.warn('Scryfall SLD batch lookup failed:', err);
           }
-        }
 
-        const namesNeedingPrintCount = new Set();
-        for (const num of uncachedSldNums) {
-          const card = cardsByNum.get(num.toLowerCase());
-          if (card && !card.flavor_name && card.name) {
-            namesNeedingPrintCount.add(card.name);
+          const namesNeedingPrintCount = new Set();
+          for (const num of uncachedSldNums) {
+            const card = cardsByNum.get(num.toLowerCase());
+            if (card && !card.flavor_name && card.name) {
+              namesNeedingPrintCount.add(card.name);
+            }
           }
-        }
 
-        const multiPrintSldNames = new Set();
-        for (const cardName of namesNeedingPrintCount) {
-          try {
-            const q = encodeURIComponent(`!"${cardName}" set:sld`);
-            const res = await fetch(`https://api.scryfall.com/cards/search?q=${q}&unique=prints`, {
-              headers: { 'Accept': 'application/json' }
-            });
-            if (res.ok) {
-              const json = await res.json();
-              if ((json.total_cards || 0) > 1) {
-                multiPrintSldNames.add(cardName.toLowerCase());
+          // Map of `${cardName.toLowerCase()}|${treatmentKey}` -> count of SLD printings in that treatment
+          const treatmentCounts = new Map();
+          for (const cardName of namesNeedingPrintCount) {
+            try {
+              const q = encodeURIComponent(`!"${cardName}" set:sld`);
+              const res = await fetch(`https://api.scryfall.com/cards/search?q=${q}&unique=prints`, {
+                headers: { 'Accept': 'application/json' }
+              });
+              if (res.ok) {
+                const json = await res.json();
+                for (const printing of (json.data || [])) {
+                  if (!printing.name || printing.name.toLowerCase() !== cardName.toLowerCase()) continue;
+                  const tKey = `${cardName.toLowerCase()}|${getSldTreatmentKey(printing)}`;
+                  treatmentCounts.set(tKey, (treatmentCounts.get(tKey) || 0) + 1);
+                }
               }
+            } catch (err) {
+              console.warn('Scryfall SLD print count lookup failed:', err);
             }
-          } catch (err) {
-            console.warn('Scryfall SLD print count lookup failed:', err);
           }
-        }
 
-        for (const num of uncachedSldNums) {
-          const lowerNum = num.toLowerCase();
-          const key = `sld|${lowerNum}`;
-          const card = cardsByNum.get(lowerNum);
-          if (!card) continue;
+          for (const num of uncachedSldNums) {
+            const lowerNum = num.toLowerCase();
+            const key = `sld|${lowerNum}`;
+            const card = cardsByNum.get(lowerNum);
+            if (!card) continue;
 
-          if (card.flavor_name) {
-            sldCache[key] = `${card.flavor_name} - ${card.name}`;
-            cacheUpdated = true;
-          } else if (card.name && multiPrintSldNames.has(card.name.toLowerCase())) {
-            const digitsOnly = num.replace(/\D/g, '');
-            const padded = digitsOnly ? digitsOnly.padStart(4, '0') : num;
-            sldCache[key] = `${card.name} (${padded})`;
-            cacheUpdated = true;
-          } else if (card.name) {
-            sldCache[key] = card.name;
-            cacheUpdated = true;
-          }
-        }
-      }
-
-      if (uncachedListNames.length > 0) {
-        for (const cardName of uncachedListNames) {
-          try {
-            const q = encodeURIComponent(`!"${cardName}" set:plst`);
-            const res = await fetch(`https://api.scryfall.com/cards/search?q=${q}&unique=prints`, {
-              headers: { 'Accept': 'application/json' }
-            });
-            if (res.ok) {
-              const json = await res.json();
-              plstMultiCache[cardName.toLowerCase()] = (json.total_cards || 0) > 1;
+            if (card.flavor_name) {
+              sldCache[key] = applyTitleFix(`${card.flavor_name} - ${card.name}`);
+              cacheUpdated = true;
+            } else if (card.name) {
+              const tKey = `${card.name.toLowerCase()}|${getSldTreatmentKey(card)}`;
+              const sameTreatmentCount = treatmentCounts.get(tKey) || 1;
+              if (sameTreatmentCount > 1) {
+                const digitsOnly = num.replace(/\D/g, '');
+                const padded = digitsOnly ? digitsOnly.padStart(4, '0') : num;
+                sldCache[key] = applyTitleFix(`${card.name} (${padded})`);
+              } else {
+                sldCache[key] = applyTitleFix(card.name);
+              }
               cacheUpdated = true;
             }
-          } catch (err) {
-            console.warn('Scryfall PLST print count lookup failed:', err);
           }
         }
-      }
 
-      if (cacheUpdated) saveCaches();
+        if (uncachedListNames.length > 0) {
+          for (const cardName of uncachedListNames) {
+            try {
+              const q = encodeURIComponent(`!"${cardName}" set:plst`);
+              const res = await fetch(`https://api.scryfall.com/cards/search?q=${q}&unique=prints`, {
+                headers: { 'Accept': 'application/json' }
+              });
+              if (res.ok) {
+                const json = await res.json();
+                const exactMatches = (json.data || []).filter(
+                  c => c.name && c.name.toLowerCase() === cardName.toLowerCase()
+                );
+                plstMultiCache[cardName.toLowerCase()] = exactMatches.length > 1;
+                cacheUpdated = true;
+              }
+            } catch (err) {
+              console.warn('Scryfall PLST print count lookup failed:', err);
+            }
+          }
+        }
+
+        if (cacheUpdated) saveCaches();
+      } finally {
+        if (needsNetwork && runId === convertRunId) {
+          setLoading(false);
+        }
+      }
 
       return entries.map(item => {
         if (item.set === 'SLD' && item.num) {
           const resolvedName = sldCache[`sld|${item.num.toLowerCase()}`];
           if (resolvedName) {
-            return { ...item, name: resolvedName };
+            return { ...item, name: applyTitleFix(resolvedName) };
           }
         } else if (item.set === 'LIST' && item.mimickedSet) {
           if (plstMultiCache[item.name.toLowerCase()] === true) {
@@ -448,6 +503,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       const runId = ++convertRunId;
       const raw = inputBox.value.trim();
       if (!raw) {
+        setLoading(false);
         outputBox.value = ''; totalCardsEl.textContent = '0'; uniqueLinesEl.textContent = '0';
         detectedFormat.textContent = 'Ready'; warningBox.style.display = 'none';
         return;
@@ -458,13 +514,14 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       const parsed = looksLikeCsv ? parseCsv(lines) : parseTextLines(lines);
 
       if (!parsed || parsed.entries.length === 0) {
+        setLoading(false);
         detectedFormat.textContent = 'Unrecognized';
         warningBox.textContent = 'Could not detect card entries. Check that your paste includes card names.';
         warningBox.style.display = 'block';
         return;
       }
 
-      let finalEntries = await resolveSpecialEntries(parsed.entries);
+      let finalEntries = await resolveSpecialEntries(parsed.entries, runId);
       if (runId !== convertRunId) return;
 
       detectedFormat.textContent = parsed.format;
@@ -529,7 +586,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
     loadSharedPayload();
 
-    document.getElementById('convertBtn').addEventListener('click', convert);
+    convertBtn.addEventListener('click', convert);
     optIncludeSet.addEventListener('change', () => { if (!optIncludeSet.checked) optIncludeNum.checked = false; convert(); });
     optIncludeNum.addEventListener('change', () => { if (optIncludeNum.checked) optIncludeSet.checked = true; convert(); });
     optCombineDupes.addEventListener('change', convert);
