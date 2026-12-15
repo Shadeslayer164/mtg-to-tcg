@@ -227,11 +227,11 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
     // Sets where TCGplayer Mass Entry matches by [SET] without trailing collector number
     const OMIT_NUM_SETS = new Set(['LIST', 'MYB', 'MB2', 'MBC']);
 
-    // Scryfall set types that typically represent bonus/archive/promo/memorabilia/token/funny/minigame sets
+    // Scryfall set types that typically represent bonus/archive/promo/memorabilia/token/funny/minigame/box sets
     // rather than standard base-set treatment slots
     const NON_STANDARD_SUFFIX_SET_TYPES = new Set([
       'masterpiece', 'from_the_vault', 'spellbook', 'premium_deck',
-      'duel_deck', 'arsenal', 'promo', 'token', 'memorabilia', 'funny', 'minigame'
+      'duel_deck', 'arsenal', 'promo', 'token', 'memorabilia', 'funny', 'minigame', 'box'
     ]);
 
     // Exact catalog title fixes for one-off TCGplayer database typos
@@ -244,7 +244,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
     const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
     const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v4';
-    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v3';
+    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v4';
     const SETS_CACHE_KEY = 'mtg_tcg_sets_cache_v1';
     const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -677,11 +677,15 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
             if (!matchedCard) continue;
 
             const isTokenCard = matchedCard.layout === 'token' || matchedCard.layout === 'double_faced_token';
+            const isSld = item.set === 'SLD';
             const canAddDetails = needsExtraNameDetails(matchedCard, setMetaMap);
             const suffixes = detectTreatmentSuffixes(matchedCard, setMetaMap);
+            const flavorName = (!isTokenCard && (canAddDetails || isSld) && matchedCard.flavor_name)
+              ? matchedCard.flavor_name
+              : '';
             let multiPrintNum = '';
 
-            if (canAddDetails && suffixes.length > 0 && item.num && !isTokenCard) {
+            if (!isTokenCard && item.num && ((canAddDetails && suffixes.length > 0) || (isSld && !flavorName))) {
               const scrySet = (REVERSE_SET_MAP[item.set] || item.set).toLowerCase();
               const lowerCardName = (matchedCard.name || '').toLowerCase();
               const searchKey = `${scrySet}|${lowerCardName}`;
@@ -705,13 +709,15 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
               }
 
               const printsInSet = setPrintCache.get(searchKey) || [];
-              const matchingTreatmentPrints = printsInSet.filter(p => {
-                const pSuffixes = detectTreatmentSuffixes(p, setMetaMap);
-                return pSuffixes.join('|') === suffixes.join('|');
-              });
+              const matchingPrints = isSld
+                ? printsInSet.filter(p => p.name && p.name.toLowerCase() === lowerCardName)
+                : printsInSet.filter(p => {
+                    const pSuffixes = detectTreatmentSuffixes(p, setMetaMap);
+                    return pSuffixes.join('|') === suffixes.join('|');
+                  });
 
               const uniqueBaseNums = new Set(
-                matchingTreatmentPrints
+                matchingPrints
                   .map(p => getBaseCollectorNumber(p.collector_number))
                   .filter(Boolean)
               );
@@ -722,7 +728,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
             }
 
             cardMetaCache[item.mKey] = {
-              flavorName: (canAddDetails && !isTokenCard && matchedCard.flavor_name) ? matchedCard.flavor_name : '',
+              flavorName,
               suffixes,
               multiPrintNum,
               isPromo: Boolean(matchedCard.promo === true)
@@ -905,4 +911,3 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
   </script>
 </body>
 </html>
-
