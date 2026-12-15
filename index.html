@@ -228,7 +228,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
     const OMIT_NUM_SETS = new Set(['LIST', 'MYB', 'MB2', 'MBC']);
 
     // Sets that append a 4-digit padded collector number suffix when a card has multiple printings in the set
-    // (For non-SLD sets like MSH, only non-base printings get the suffix so standard base cards stay clean)
+    // (For non-SLD sets like MSH, only cards with an actual treatment suffix get the 4-digit number)
     const MULTI_PRINT_NUMBER_SETS = new Set(['SLD', 'MSH']);
 
     // Scryfall set types that typically represent bonus/archive/promo/memorabilia/token/funny/minigame/box sets
@@ -253,7 +253,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
     const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
     const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v4';
-    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v14';
+    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v15';
     const SETS_CACHE_KEY = 'mtg_tcg_sets_cache_v2';
     const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -354,19 +354,18 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       );
     }
 
-    function isNonBasePrinting(card, suffixes = [], isTokenCard = false) {
+    function hasTreatmentDetails(card, suffixes = []) {
       if (!card) return false;
-      if (isTokenCard || suffixes.length > 0) return true;
+      if (suffixes.length > 0) return true;
       const effects = Array.isArray(card.frame_effects) ? card.frame_effects : [];
       const promos = Array.isArray(card.promo_types) ? card.promo_types : [];
       return Boolean(
-        card.promo === true ||
-        card.variation === true ||
-        card.full_art === true ||
-        card.textless === true ||
-        (card.border_color && card.border_color !== 'black' && card.border_color !== 'white') ||
-        effects.length > 0 ||
-        promos.length > 0 ||
+        card.border_color === 'borderless' ||
+        effects.includes('showcase') ||
+        effects.includes('extendedart') ||
+        effects.includes('etched') ||
+        promos.includes('etched') ||
+        promos.includes('phyrexian') ||
         hasEtchedFinish(card)
       );
     }
@@ -739,7 +738,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
               !flavorName &&
               Boolean(item.num) &&
               Boolean(matchedCard.name) &&
-              (item.set === 'SLD' || isNonBasePrinting(matchedCard, suffixes, isTokenCard));
+              (item.set === 'SLD' || isTokenCard || hasTreatmentDetails(matchedCard, suffixes));
 
             let multiPrintNum = '';
 
