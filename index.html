@@ -335,8 +335,6 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       const setType = (card.set_type || (setMeta && setMeta.type) || '').toLowerCase();
       const hasParentSet = Boolean(setMeta && setMeta.parent);
 
-      // Bonus/archive/inset sheets (such as Mystical Archive / parent-linked special sheets)
-      // often carry alternate frame/border metadata on Scryfall while TCGplayer expects plain names
       if (hasParentSet || NON_STANDARD_SUFFIX_SET_TYPES.has(setType)) {
         return false;
       }
@@ -390,15 +388,15 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
     }
 
     function resolveSetCode(rawCode, setMetaMap = null) {
-      if (!rawCode) return '';
+      if (!rawCode) return { set: '', upgradedPromoSet: false };
       const clean = rawCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-      if (SET_CODE_MAP[clean]) return SET_CODE_MAP[clean];
+      if (SET_CODE_MAP[clean]) return { set: SET_CODE_MAP[clean], upgradedPromoSet: false };
 
       const meta = setMetaMap && setMetaMap[clean];
       if (meta && meta.type === 'promo' && /^P(?!P)([A-Z0-9]{2,})$/.test(clean)) {
-        return `PP${clean.slice(1)}`;
+        return { set: `PP${clean.slice(1)}`, upgradedPromoSet: true };
       }
-      return clean;
+      return { set: clean, upgradedPromoSet: false };
     }
 
     function normalizeSetCode(rawSet) {
@@ -531,14 +529,16 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       }
       const setMetaMap = await ensureSetsMetadata();
 
-      // Apply promo-pack PP rule once /sets metadata is available, and map token sets (like TNEO) to parent set
       const normalizedEntries = entries.map(item => {
-        const resolved = item.rawCode ? resolveSetCode(item.rawCode, setMetaMap) : item.set;
+        const { set: resolved, upgradedPromoSet } = item.rawCode
+          ? resolveSetCode(item.rawCode, setMetaMap)
+          : { set: item.set, upgradedPromoSet: false };
+        const cleanedNum = upgradedPromoSet && item.num ? item.num.replace(/[^0-9]/g, '') : item.num;
         const meta = resolved ? setMetaMap[resolved] : null;
         if (meta && meta.type === 'token' && meta.parent && /^T[A-Z0-9]{2,}$/.test(resolved)) {
-          return { ...item, set: meta.parent, isTokenFromSet: true };
+          return { ...item, set: meta.parent, num: cleanedNum, isTokenFromSet: true };
         }
-        return { ...item, set: resolved };
+        return { ...item, set: resolved, num: cleanedNum };
       });
 
       const uncachedListNames = [];
@@ -905,3 +905,4 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
   </script>
 </body>
 </html>
+
