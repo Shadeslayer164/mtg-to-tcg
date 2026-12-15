@@ -244,7 +244,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
     const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
     const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v4';
-    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v4';
+    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v5';
     const SETS_CACHE_KEY = 'mtg_tcg_sets_cache_v1';
     const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -671,7 +671,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
             }
           }
 
-          const setPrintCache = new Map();
+          const sldPrintCache = new Map();
           for (const item of uncachedMetaItems) {
             const matchedCard = matchedCardsByKey.get(item.mKey);
             if (!matchedCard) continue;
@@ -685,36 +685,31 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
               : '';
             let multiPrintNum = '';
 
-            if (!isTokenCard && item.num && ((canAddDetails && suffixes.length > 0) || (isSld && !flavorName))) {
-              const scrySet = (REVERSE_SET_MAP[item.set] || item.set).toLowerCase();
-              const lowerCardName = (matchedCard.name || '').toLowerCase();
-              const searchKey = `${scrySet}|${lowerCardName}`;
+            if (isSld && !isTokenCard && !flavorName && item.num && matchedCard.name) {
+              const lowerCardName = matchedCard.name.toLowerCase();
 
-              if (!setPrintCache.has(searchKey)) {
+              if (!sldPrintCache.has(lowerCardName)) {
                 try {
-                  const q = encodeURIComponent(`!"${matchedCard.name}" set:${scrySet}`);
+                  const q = encodeURIComponent(`!"${matchedCard.name}" set:sld`);
                   const res = await fetch(`https://api.scryfall.com/cards/search?q=${q}&unique=prints`, {
                     headers: { 'Accept': 'application/json' }
                   });
                   if (res.ok) {
                     const json = await res.json();
-                    setPrintCache.set(searchKey, json.data || []);
+                    sldPrintCache.set(lowerCardName, json.data || []);
                   } else {
-                    setPrintCache.set(searchKey, []);
+                    sldPrintCache.set(lowerCardName, []);
                   }
                 } catch (err) {
-                  console.warn('Scryfall same-set print lookup failed:', err);
-                  setPrintCache.set(searchKey, []);
+                  console.warn('Scryfall SLD print lookup failed:', err);
+                  sldPrintCache.set(lowerCardName, []);
                 }
               }
 
-              const printsInSet = setPrintCache.get(searchKey) || [];
-              const matchingPrints = isSld
-                ? printsInSet.filter(p => p.name && p.name.toLowerCase() === lowerCardName)
-                : printsInSet.filter(p => {
-                    const pSuffixes = detectTreatmentSuffixes(p, setMetaMap);
-                    return pSuffixes.join('|') === suffixes.join('|');
-                  });
+              const printsInSld = sldPrintCache.get(lowerCardName) || [];
+              const matchingPrints = printsInSld.filter(
+                p => p.name && p.name.toLowerCase() === lowerCardName
+              );
 
               const uniqueBaseNums = new Set(
                 matchingPrints
