@@ -252,7 +252,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
     const KEEP_BOTH_FACES_LAYOUTS = new Set(['split', 'aftermath']);
 
     const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v4';
-    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v18';
+    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v19';
     const SETS_CACHE_KEY = 'mtg_tcg_sets_cache_v2';
     const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -367,11 +367,11 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
     }
 
     function isRetroFrameCard(card, upperSet) {
-      if (!card || card.frame !== '1997' || upperSet === 'LIST') return false;
+      if (!card || card.frame !== '1997' || upperSet === 'LIST' || (card.set || '').toLowerCase() === 'plst') return false;
       const releaseYear = parseInt((card.released_at || '').slice(0, 4), 10);
       if (isNaN(releaseYear) || releaseYear < 2004) return false;
       const cn = (card.collector_number || '').trim();
-      if (/-\d+$/.test(cn)) return false;
+      if (/-\d+/.test(cn)) return false;
       return true;
     }
 
