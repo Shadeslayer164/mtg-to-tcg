@@ -222,6 +222,10 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       'MP2': 'MS3', 'PLST': 'LIST'
     };
 
+    const REVERSE_SET_MAP = {
+      'LIST': 'plst'
+    };
+
     // Exact catalog title fixes for one-off TCGplayer database typos
     const TCG_TITLE_FIXES = {
       'archangel of tunes - archangel of thune': 'Archangel of Tunes  - Archangel of Thune'
@@ -233,7 +237,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
     const SLD_CACHE_KEY = 'mtg_tcg_sld_cache_v4';
     const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
-    const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v1';
+    const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v2';
 
     let sldCache = {};
     let plstMultiCache = {};
@@ -383,8 +387,8 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       const seenSldNums = new Set();
       const uncachedListNames = [];
       const seenListNames = new Set();
-      const uncachedDfcNames = [];
-      const seenDfcNames = new Set();
+      const uncachedDfcItems = [];
+      const seenDfcKeys = new Set();
 
       for (const item of entries) {
         if (item.set === 'SLD' && item.num) {
@@ -403,14 +407,14 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
         if (item.name.includes(' // ')) {
           const lowerName = item.name.toLowerCase();
-          if (dfcCache[lowerName] === undefined && !seenDfcNames.has(lowerName)) {
-            seenDfcNames.add(lowerName);
-            uncachedDfcNames.push(item.name);
+          if (dfcCache[lowerName] === undefined && !seenDfcKeys.has(lowerName)) {
+            seenDfcKeys.add(lowerName);
+            uncachedDfcItems.push(item);
           }
         }
       }
 
-      const needsNetwork = uncachedSldNums.length > 0 || uncachedListNames.length > 0 || uncachedDfcNames.length > 0;
+      const needsNetwork = uncachedSldNums.length > 0 || uncachedListNames.length > 0 || uncachedDfcItems.length > 0;
       if (needsNetwork) {
         setLoading(true);
         detectedFormat.textContent = 'Looking up cards...';
@@ -419,9 +423,9 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       try {
         let cacheUpdated = false;
 
-        if (uncachedDfcNames.length > 0) {
-          for (let i = 0; i < uncachedDfcNames.length; i += 75) {
-            const chunk = uncachedDfcNames.slice(i, i + 75);
+        if (uncachedDfcItems.length > 0) {
+          for (let i = 0; i < uncachedDfcItems.length; i += 75) {
+            const chunk = uncachedDfcItems.slice(i, i + 75);
             try {
               const res = await fetch('https://api.scryfall.com/cards/collection', {
                 method: 'POST',
@@ -430,19 +434,33 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
                   'Accept': 'application/json'
                 },
                 body: JSON.stringify({
-                  identifiers: chunk.map(name => ({ name }))
+                  identifiers: chunk.map(item => {
+                    if (item.set && item.num) {
+                      const scrySet = (REVERSE_SET_MAP[item.set] || item.set).toLowerCase();
+                      return { set: scrySet, collector_number: item.num };
+                    }
+                    return { name: item.name.split(' // ')[0].trim() };
+                  })
                 })
               });
               if (res.ok) {
                 const json = await res.json();
-                for (const card of (json.data || [])) {
-                  if (!card.name) continue;
-                  const isDoubleSided = DOUBLE_SIDED_LAYOUTS.has(card.layout);
-                  const frontName = Array.isArray(card.card_faces) && card.card_faces[0]?.name
-                    ? card.card_faces[0].name
-                    : card.name.split(' // ')[0].trim();
-                  dfcCache[card.name.toLowerCase()] = isDoubleSided ? frontName : card.name;
-                  cacheUpdated = true;
+                const foundCards = json.data || [];
+                for (const item of chunk) {
+                  const frontInput = item.name.split(' // ')[0].trim().toLowerCase();
+                  const scrySet = item.set ? (REVERSE_SET_MAP[item.set] || item.set).toLowerCase() : '';
+                  const matchedCard = foundCards.find(c =>
+                    (scrySet && item.num && c.set === scrySet && c.collector_number?.toLowerCase() === item.num.toLowerCase()) ||
+                    (c.name && c.name.split(' // ')[0].trim().toLowerCase() === frontInput)
+                  );
+                  if (matchedCard) {
+                    const isDoubleSided = DOUBLE_SIDED_LAYOUTS.has(matchedCard.layout);
+                    const frontName = Array.isArray(matchedCard.card_faces) && matchedCard.card_faces[0]?.name
+                      ? matchedCard.card_faces[0].name
+                      : matchedCard.name.split(' // ')[0].trim();
+                    dfcCache[item.name.toLowerCase()] = isDoubleSided ? frontName : matchedCard.name;
+                    cacheUpdated = true;
+                  }
                 }
               }
             } catch (err) {
