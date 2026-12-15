@@ -238,19 +238,23 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
     const SLD_CACHE_KEY = 'mtg_tcg_sld_cache_v4';
     const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
     const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v2';
+    const TREATMENT_CACHE_KEY = 'mtg_tcg_treatment_cache_v1';
 
     let sldCache = {};
     let plstMultiCache = {};
     let dfcCache = {};
+    let treatmentCache = {};
     try { sldCache = JSON.parse(localStorage.getItem(SLD_CACHE_KEY) || '{}'); } catch { sldCache = {}; }
     try { plstMultiCache = JSON.parse(localStorage.getItem(PLST_MULTI_CACHE_KEY) || '{}'); } catch { plstMultiCache = {}; }
     try { dfcCache = JSON.parse(localStorage.getItem(DFC_CACHE_KEY) || '{}'); } catch { dfcCache = {}; }
+    try { treatmentCache = JSON.parse(localStorage.getItem(TREATMENT_CACHE_KEY) || '{}'); } catch { treatmentCache = {}; }
 
     function saveCaches() {
       try {
         localStorage.setItem(SLD_CACHE_KEY, JSON.stringify(sldCache));
         localStorage.setItem(PLST_MULTI_CACHE_KEY, JSON.stringify(plstMultiCache));
         localStorage.setItem(DFC_CACHE_KEY, JSON.stringify(dfcCache));
+        localStorage.setItem(TREATMENT_CACHE_KEY, JSON.stringify(treatmentCache));
       } catch (e) {
         console.warn('Could not persist Scryfall cache:', e);
       }
@@ -269,6 +273,18 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
     // Strip foil/promo symbols (e.g. "1587★" -> "1587") so foil variants of the same drop aren't counted as separate printings
     function getBaseCollectorNumber(cn) {
       return (cn || '').replace(/[^0-9a-z]/gi, '').toLowerCase();
+    }
+
+    function detectTreatmentSuffix(card) {
+      if (!card) return '';
+      if (card.layout === 'token' || card.layout === 'double_faced_token') return '';
+      const effects = Array.isArray(card.frame_effects) ? card.frame_effects : [];
+      if (card.border_color === 'borderless') return '(Borderless)';
+      if (effects.includes('showcase')) return '(Showcase)';
+      if (effects.includes('extendedart')) return '(Extended Art)';
+      const releaseYear = parseInt((card.released_at || '').slice(0, 4), 10);
+      if (card.frame === '1997' && releaseYear >= 2004) return '(Retro Frame)';
+      return '';
     }
 
     function normalizeSetCode(rawSet) {
@@ -389,6 +405,8 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       const seenListNames = new Set();
       const uncachedDfcItems = [];
       const seenDfcKeys = new Set();
+      const uncachedTreatmentItems = [];
+      const seenTreatmentKeys = new Set();
 
       for (const item of entries) {
         if (item.set === 'SLD' && item.num) {
@@ -403,6 +421,12 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
             seenListNames.add(lowerName);
             uncachedListNames.push(item.name);
           }
+        } else if (item.set && item.num) {
+          const tKey = `${item.set.toLowerCase()}|${item.num.toLowerCase()}`;
+          if (treatmentCache[tKey] === undefined && !seenTreatmentKeys.has(tKey)) {
+            seenTreatmentKeys.add(tKey);
+            uncachedTreatmentItems.push(item);
+          }
         }
 
         if (item.name.includes(' // ')) {
@@ -414,7 +438,12 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
         }
       }
 
-      const needsNetwork = uncachedSldNums.length > 0 || uncachedListNames.length > 0 || uncachedDfcItems.length > 0;
+      const needsNetwork =
+        uncachedSldNums.length > 0 ||
+        uncachedListNames.length > 0 ||
+        uncachedDfcItems.length > 0 ||
+        uncachedTreatmentItems.length > 0;
+
       if (needsNetwork) {
         setLoading(true);
         detectedFormat.textContent = 'Looking up cards...';
@@ -422,6 +451,43 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
       try {
         let cacheUpdated = false;
+
+        if (uncachedTreatmentItems.length > 0) {
+          for (let i = 0; i < uncachedTreatmentItems.length; i += 75) {
+            const chunk = uncachedTreatmentItems.slice(i, i + 75);
+            try {
+              const res = await fetch('https://api.scryfall.com/cards/collection', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                },
+                body: JSON.stringify({
+                  identifiers: chunk.map(item => ({
+                    set: (REVERSE_SET_MAP[item.set] || item.set).toLowerCase(),
+                    collector_number: item.num
+                  }))
+                })
+              });
+              if (res.ok) {
+                const json = await res.json();
+                const foundCards = json.data || [];
+                for (const item of chunk) {
+                  const scrySet = (REVERSE_SET_MAP[item.set] || item.set).toLowerCase();
+                  const lowerNum = item.num.toLowerCase();
+                  const tKey = `${item.set.toLowerCase()}|${lowerNum}`;
+                  const matchedCard = foundCards.find(c =>
+                    c.set === scrySet && c.collector_number?.toLowerCase() === lowerNum
+                  );
+                  treatmentCache[tKey] = matchedCard ? detectTreatmentSuffix(matchedCard) : '';
+                  cacheUpdated = true;
+                }
+              }
+            } catch (err) {
+              console.warn('Scryfall treatment batch lookup failed:', err);
+            }
+          }
+        }
 
         if (uncachedDfcItems.length > 0) {
           for (let i = 0; i < uncachedDfcItems.length; i += 75) {
@@ -594,6 +660,11 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
         } else if (item.set === 'LIST' && item.mimickedSet) {
           if (plstMultiCache[name.toLowerCase()] === true) {
             return { ...item, name: `${name} (${item.mimickedSet})` };
+          }
+        } else if (item.set && item.num) {
+          const suffix = treatmentCache[`${item.set.toLowerCase()}|${item.num.toLowerCase()}`];
+          if (suffix && !name.toLowerCase().endsWith(suffix.toLowerCase())) {
+            name = `${name} ${suffix}`;
           }
         }
         return { ...item, name };
