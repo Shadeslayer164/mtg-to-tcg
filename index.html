@@ -244,7 +244,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
     const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
     const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v4';
-    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v5';
+    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v6';
     const SETS_CACHE_KEY = 'mtg_tcg_sets_cache_v1';
     const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -333,9 +333,8 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
       const upperSet = (card.set || '').toUpperCase();
       const setMeta = setMetaMap && upperSet ? setMetaMap[upperSet] : null;
       const setType = (card.set_type || (setMeta && setMeta.type) || '').toLowerCase();
-      const hasParentSet = Boolean(setMeta && setMeta.parent);
 
-      if (hasParentSet || NON_STANDARD_SUFFIX_SET_TYPES.has(setType)) {
+      if (NON_STANDARD_SUFFIX_SET_TYPES.has(setType)) {
         return false;
       }
 
