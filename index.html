@@ -2,419 +2,905 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ManaBox to TCGplayer Mass Entry Converter</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MTG → TCG" />
+  <title>MTG List → TCGplayer Converter</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon.png" />
   <style>
     :root {
-      --bg: #111318;
-      --panel: #191d24;
-      --panel-2: #202630;
-      --text: #eef1f5;
-      --muted: #9aa4b2;
-      --accent: #4f8cff;
-      --border: #2c3442;
-      --ok: #38b27c;
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #334155;
+      --border: #475569;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --success: #22c55e;
+      --warning: #f59e0b;
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding: 20px;
-    }
-    .wrap {
-      max-width: 1120px;
-      margin: 0 auto;
-      display: grid;
-      gap: 16px;
-    }
-    h1 {
-      margin: 0 0 4px;
-      font-size: 1.35rem;
-    }
-    .sub {
-      color: var(--muted);
-      font-size: 0.9rem;
-      margin: 0;
-    }
-    .controls {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 14px;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 16px;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .toggles {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 16px;
-      font-size: 0.9rem;
-    }
-    label.chk {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      cursor: pointer;
-      user-select: none;
-    }
-    .actions {
-      display: flex;
-      gap: 10px;
-    }
-    button {
-      background: var(--accent);
-      color: #fff;
-      border: none;
-      border-radius: 7px;
-      padding: 9px 14px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    button.secondary {
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-    }
-    @media (max-width: 820px) {
-      .grid { grid-template-columns: 1fr; }
-    }
-    .box {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .box-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.85rem;
-      color: var(--muted);
-    }
-    textarea {
-      width: 100%;
-      min-height: 320px;
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 0.88rem;
       line-height: 1.45;
-      resize: vertical;
+      padding: env(safe-area-inset-top, 12px) 14px env(safe-area-inset-bottom, 24px);
     }
-    .status {
-      font-size: 0.85rem;
-      color: var(--ok);
-      min-height: 1.2em;
+    .container { max-width: 680px; margin: 0 auto; }
+    header {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 0 14px; border-bottom: 1px solid var(--surface-2); margin-bottom: 14px;
     }
+    h1 { font-size: 1.15rem; margin: 0; font-weight: 700; }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .badge {
+      font-size: 0.72rem; background: var(--surface-2); color: var(--accent);
+      padding: 4px 8px; border-radius: 999px; font-weight: 600;
+    }
+    .btn-install {
+      display: none;
+      background: var(--accent);
+      color: #082f49;
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+    .btn-install.visible { display: inline-flex; }
+    .card {
+      background: var(--surface); border: 1px solid var(--surface-2);
+      border-radius: 14px; padding: 14px; margin-bottom: 14px;
+    }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; color: var(--muted); }
+    textarea {
+      width: 100%; min-height: 150px; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.85rem; resize: vertical;
+    }
+    textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+    button {
+      appearance: none; border: none; border-radius: 10px; padding: 10px 14px;
+      font-size: 0.9rem; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.75; cursor: wait; transform: none; }
+    .btn-primary { background: var(--accent); color: #082f49; flex: 1; min-width: 130px; }
+    .btn-secondary { background: var(--surface-2); color: var(--text); }
+    .btn-success { background: var(--success); color: #052e16; flex: 1; min-width: 150px; }
+    .spinner {
+      width: 15px; height: 15px; border: 2px solid rgba(8, 47, 73, 0.25);
+      border-top-color: #082f49; border-radius: 50%;
+      animation: spin 0.7s linear infinite; display: none;
+    }
+    .btn-primary.is-loading .spinner { display: inline-block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .options {
+      display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px;
+      padding-top: 10px; border-top: 1px solid var(--surface-2); font-size: 0.83rem; color: var(--muted);
+    }
+    .opt-item { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+    input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }
+    .stats { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
+    .stats span strong { color: var(--text); }
+    .warnings {
+      margin-top: 10px; font-size: 0.8rem; color: var(--warning);
+      background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3);
+      border-radius: 8px; padding: 8px 10px; display: none;
+    }
+    .file-label {
+      display: inline-flex; align-items: center; gap: 6px; background: var(--surface-2);
+      color: var(--text); padding: 10px 12px; border-radius: 10px; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+    }
+    input[type="file"] { display: none; }
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(80px);
+      background: var(--success); color: #052e16; padding: 10px 18px; border-radius: 999px;
+      font-weight: 700; font-size: 0.88rem; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+      transition: transform 0.2s ease; z-index: 50; pointer-events: none;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div>
-      <h1>ManaBox → TCGplayer Mass Entry Converter</h1>
-      <p class="sub">Scryfall-driven name suffixes, promo collector number cleanup, and Urza's Tron art variants.</p>
+  <div class="container">
+    <header>
+      <h1>MTG → TCGplayer</h1>
+      <div class="header-actions">
+        <button type="button" class="btn-install" id="installBtn">⬇ Install App</button>
+        <span class="badge" id="detectedFormat">Ready</span>
+      </div>
+    </header>
+
+    <div class="card">
+      <label for="inputBox">Paste ManaBox / Mythic Tools text or CSV (or share/load a file)</label>
+      <textarea id="inputBox" placeholder="Examples:
+1 Sol Ring (CMM) 410
+2 Lightning Bolt [2X2] 117 *F*
+1x Rhystic Study (WOT) 25
+Or share a .txt / .csv export directly from ManaBox..."></textarea>
+
+      <div class="options">
+        <label class="opt-item"><input type="checkbox" id="optIncludeSet" checked /> Include [SET]</label>
+        <label class="opt-item"><input type="checkbox" id="optIncludeNum" checked /> Include Collector #</label>
+      </div>
+
+      <div class="row">
+        <button class="btn-primary" id="convertBtn">
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="convertBtnLabel">Convert</span>
+        </button>
+        <label class="file-label" for="fileInput">Import File</label>
+        <input type="file" id="fileInput" accept=".txt,.csv,.dec,.dek" />
+        <button class="btn-secondary" id="clearBtn">Clear</button>
+      </div>
     </div>
 
-    <div class="controls">
-      <div class="toggles">
-        <label class="chk">
-          <input type="checkbox" id="useScryfall" checked />
-          Lookup Scryfall metadata (promo flag, set type &amp; art)
-        </label>
+    <div class="card">
+      <div class="stats">
+        <span>Total Cards: <strong id="totalCards">0</strong></span>
+        <span>Unique Lines: <strong id="uniqueLines">0</strong></span>
       </div>
-      <div class="actions">
-        <button id="convertBtn">Convert List</button>
-        <button id="copyBtn" class="secondary">Copy Output</button>
-      </div>
-    </div>
+      <textarea id="outputBox" readonly placeholder="TCGplayer Mass Entry format will appear here..."></textarea>
+      <div class="warnings" id="warningBox"></div>
 
-    <div class="grid">
-      <div class="box">
-        <div class="box-header">
-          <span>Input (ManaBox / Mass Entry lines)</span>
-          <span id="inCount">0 lines</span>
-        </div>
-        <textarea id="inputArea" placeholder="1 Seven of Nine, Unassimilated [TRK] 80&#10;1 Living End [SOA] 30&#10;1 Urza's Mine [ATQ] 83a"></textarea>
-      </div>
-      <div class="box">
-        <div class="box-header">
-          <span>Output (TCGplayer Mass Entry)</span>
-          <span id="outCount">0 lines</span>
-        </div>
-        <textarea id="outputArea" readonly placeholder="Converted lines will appear here..."></textarea>
+      <div class="row">
+        <button class="btn-success" id="copyBtn">Copy for TCGplayer</button>
+        <a href="https://www.tcgplayer.com/massentry" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
+          <button type="button" class="btn-secondary">Open Mass Entry ↗</button>
+        </a>
       </div>
     </div>
-    <div class="status" id="statusMsg"></div>
   </div>
 
+  <div class="toast" id="toast">Copied to clipboard!</div>
+
   <script>
-    // Hardcoded art-variant suffixes for Urza's Tron lands
-    const URZA_ART_BY_ILLUSTRATION = {
-      // Populate exact Scryfall illustration_id values when available
-    };
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch((err) => console.error('SW registration failed:', err));
+    }
 
-    const URZA_LETTER_FALLBACK = {
-      "Urza's Mine": {
-        a: "(Mouth)",
-        b: "(Pulley)",
-        c: "(Clawed Sphere)",
-        d: "(Tower)"
-      },
-      "Urza's Power Plant": {
-        a: "(Sphere)",
-        b: "(Bug)",
-        c: "(Rock in Pot)",
-        d: "(Columns)"
-      },
-      "Urza's Tower": {
-        a: "(Plains)",
-        b: "(Shore)",
-        c: "(Mountains)",
-        d: "(Forest)"
+    const inputBox = document.getElementById('inputBox');
+    const outputBox = document.getElementById('outputBox');
+    const detectedFormat = document.getElementById('detectedFormat');
+    const totalCardsEl = document.getElementById('totalCards');
+    const uniqueLinesEl = document.getElementById('uniqueLines');
+    const warningBox = document.getElementById('warningBox');
+    const optIncludeSet = document.getElementById('optIncludeSet');
+    const optIncludeNum = document.getElementById('optIncludeNum');
+    const convertBtn = document.getElementById('convertBtn');
+    const convertBtnLabel = document.getElementById('convertBtnLabel');
+    const installBtn = document.getElementById('installBtn');
+    const toast = document.getElementById('toast');
+
+    let deferredInstallPrompt = null;
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (!isStandalone) {
+        installBtn.classList.add('visible');
       }
+    });
+
+    installBtn.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      if (outcome === 'accepted') {
+        installBtn.classList.remove('visible');
+      }
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      installBtn.classList.remove('visible');
+    });
+
+    const SET_CODE_MAP = {
+      'CON': 'CFX', 'NEM': 'NMS', 'PCY': 'PRY', '7ED': '7E', '8ED': '8E',
+      '9ED': '9E', '10E': '10E', 'LEA': '1E', 'LEB': '2E', '2ED': '2U',
+      '3ED': '3E', '4ED': '4E', '5ED': '5E', '6ED': '6E', 'ARN': 'AN',
+      'ATQ': 'AQ', 'LEG': 'LG', 'DRK': 'DK', 'FEM': 'FE', 'ICE': 'IA',
+      'HML': 'HL', 'ALL': 'AL', 'MIR': 'MI', 'VIS': 'VI', 'WTH': 'WL',
+      'TMP': 'TE', 'STH': 'SH', 'EXO': 'EX', 'USG': 'US', 'ULG': 'UL',
+      'UDS': 'UD', 'MMQ': 'MM', 'PO2': 'P2', 'PTK': 'PK', 'S99': 'S9',
+      'S00': 'S0', 'UGL': 'UG', 'UNH': 'UH', 'TSB': 'TSTS', 'MPS': 'MS2',
+      'MP2': 'MS3', 'PLST': 'LIST', 'PW25': 'WPN'
     };
 
-    // Set types on Scryfall that represent bonus/archive/promo/memorabilia/token/funny/minigame sets
-    // rather than standard main-set treatment slots requiring extra name suffixes
+    const REVERSE_SET_MAP = {
+      'LIST': 'plst'
+    };
+
+    // Sets where TCGplayer Mass Entry matches by [SET] without trailing collector number
+    const OMIT_NUM_SETS = new Set(['LIST', 'MYB', 'MB2', 'MBC']);
+
+    // Scryfall set types that typically represent bonus/archive/promo/memorabilia/token/funny/minigame sets
+    // rather than standard base-set treatment slots
     const NON_STANDARD_SUFFIX_SET_TYPES = new Set([
-      "masterpiece",
-      "from_the_vault",
-      "spellbook",
-      "premium_deck",
-      "duel_deck",
-      "arsenal",
-      "promo",
-      "token",
-      "memorabilia",
-      "funny",
-      "minigame"
+      'masterpiece', 'from_the_vault', 'spellbook', 'premium_deck',
+      'duel_deck', 'arsenal', 'promo', 'token', 'memorabilia', 'funny', 'minigame'
     ]);
 
-    const cardCache = new Map();
-    const setCache = new Map();
+    // Exact catalog title fixes for one-off TCGplayer database typos
+    const TCG_TITLE_FIXES = {
+      'archangel of tunes - archangel of thune': 'Archangel of Tunes  - Archangel of Thune'
+    };
 
-    async function fetchSetInfo(setCode) {
-      if (!setCode) return null;
-      const clean = setCode.trim().toLowerCase();
-      if (setCache.has(clean)) return setCache.get(clean);
+    // Only keep " // " when Scryfall confirms a single-sided split/aftermath card; strip back/adventure half by default
+    const KEEP_BOTH_FACES_LAYOUTS = new Set(['split', 'aftermath']);
+
+    const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
+    const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v4';
+    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v3';
+    const SETS_CACHE_KEY = 'mtg_tcg_sets_cache_v1';
+    const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+    let plstMultiCache = {};
+    let dfcCache = {};
+    let cardMetaCache = {};
+    let setsCache = { updatedAt: 0, sets: {} };
+    try { plstMultiCache = JSON.parse(localStorage.getItem(PLST_MULTI_CACHE_KEY) || '{}'); } catch { plstMultiCache = {}; }
+    try { dfcCache = JSON.parse(localStorage.getItem(DFC_CACHE_KEY) || '{}'); } catch { dfcCache = {}; }
+    try { cardMetaCache = JSON.parse(localStorage.getItem(CARD_META_CACHE_KEY) || '{}'); } catch { cardMetaCache = {}; }
+    try {
+      const parsedSets = JSON.parse(localStorage.getItem(SETS_CACHE_KEY) || '{}');
+      if (parsedSets && parsedSets.sets) setsCache = parsedSets;
+    } catch {
+      setsCache = { updatedAt: 0, sets: {} };
+    }
+
+    function saveCaches() {
       try {
-        const res = await fetch(`https://api.scryfall.com/sets/${clean}`);
-        if (!res.ok) {
-          setCache.set(clean, null);
-          return null;
-        }
-        const data = await res.json();
-        setCache.set(clean, data);
-        return data;
-      } catch {
-        setCache.set(clean, null);
-        return null;
+        localStorage.setItem(PLST_MULTI_CACHE_KEY, JSON.stringify(plstMultiCache));
+        localStorage.setItem(DFC_CACHE_KEY, JSON.stringify(dfcCache));
+        localStorage.setItem(CARD_META_CACHE_KEY, JSON.stringify(cardMetaCache));
+        localStorage.setItem(SETS_CACHE_KEY, JSON.stringify(setsCache));
+      } catch (e) {
+        console.warn('Could not persist Scryfall cache:', e);
       }
     }
 
-    async function fetchScryfallCard(setCode, collectorNumber) {
-      if (!setCode || !collectorNumber) return null;
-      const cleanSet = setCode.trim().toLowerCase();
-      const cleanNum = encodeURIComponent(collectorNumber.trim().toLowerCase());
-      const key = `${cleanSet}/${cleanNum}`;
-      if (cardCache.has(key)) return cardCache.get(key);
-
+    async function ensureSetsMetadata() {
+      const now = Date.now();
+      if (setsCache.updatedAt && (now - setsCache.updatedAt) < SETS_TTL_MS && Object.keys(setsCache.sets).length > 0) {
+        return setsCache.sets;
+      }
       try {
-        const res = await fetch(`https://api.scryfall.com/cards/${cleanSet}/${cleanNum}`);
-        if (!res.ok) {
-          cardCache.set(key, null);
-          return null;
+        const res = await fetch('https://api.scryfall.com/sets', {
+          headers: { 'Accept': 'application/json' }
+        });
+        if (res.ok) {
+          const json = await res.json();
+          const map = {};
+          for (const s of (json.data || [])) {
+            if (s.code) {
+              map[s.code.toUpperCase()] = {
+                type: s.set_type || '',
+                parent: (s.parent_set_code || '').toUpperCase()
+              };
+            }
+          }
+          setsCache = { updatedAt: now, sets: map };
+          saveCaches();
         }
-        const data = await res.json();
-        cardCache.set(key, data);
-        return data;
-      } catch {
-        cardCache.set(key, null);
-        return null;
+      } catch (err) {
+        console.warn('Scryfall /sets fetch failed:', err);
       }
+      return setsCache.sets;
     }
 
-    function formatCollectorNumber(rawNum, scryfallCard) {
-      const trimmed = (rawNum || "").trim();
-      if (!trimmed) return "";
-
-      if (scryfallCard && scryfallCard.promo === true) {
-        return trimmed.replace(/[^0-9]/g, "");
-      }
-      return trimmed;
+    function setLoading(isLoading) {
+      convertBtn.disabled = isLoading;
+      convertBtn.classList.toggle('is-loading', isLoading);
+      convertBtnLabel.textContent = isLoading ? 'Converting...' : 'Convert';
     }
 
-    function needsExtraNameDetails(scryfallCard, setInfo) {
-      if (!scryfallCard) return false;
+    function applyTitleFix(name) {
+      return TCG_TITLE_FIXES[name.toLowerCase()] || name;
+    }
 
-      if (scryfallCard.layout === "token" || scryfallCard.layout === "double_faced_token") {
-        return false;
-      }
+    function formatTokenName(name) {
+      if (!name) return name;
+      return /\btoken\b/i.test(name) ? name : `${name} Token`;
+    }
 
-      const setType = (scryfallCard.set_type || (setInfo && setInfo.set_type) || "").toLowerCase();
-      const hasParentSet = Boolean(setInfo && setInfo.parent_set_code);
+    function getBaseCollectorNumber(cn) {
+      return (cn || '').replace(/[^0-9a-z]/gi, '').toLowerCase();
+    }
 
-      // Bonus/archive/inset sheets (like Mystical Archive / parent-linked special sheets)
-      // often use alternate frame/border treatments on Scryfall while TCGplayer uses plain names
+    function padCollectorNumber4(cn) {
+      const digitsOnly = (cn || '').replace(/\D/g, '');
+      return digitsOnly ? digitsOnly.padStart(4, '0') : (cn || '');
+    }
+
+    function needsExtraNameDetails(card, setMetaMap = null) {
+      if (!card) return false;
+      if (card.layout === 'token' || card.layout === 'double_faced_token') return false;
+
+      const upperSet = (card.set || '').toUpperCase();
+      const setMeta = setMetaMap && upperSet ? setMetaMap[upperSet] : null;
+      const setType = (card.set_type || (setMeta && setMeta.type) || '').toLowerCase();
+      const hasParentSet = Boolean(setMeta && setMeta.parent);
+
+      // Bonus/archive/inset sheets (such as Mystical Archive / parent-linked special sheets)
+      // often carry alternate frame/border metadata on Scryfall while TCGplayer expects plain names
       if (hasParentSet || NON_STANDARD_SUFFIX_SET_TYPES.has(setType)) {
         return false;
       }
 
-      const effects = Array.isArray(scryfallCard.frame_effects) ? scryfallCard.frame_effects : [];
-      const promos = Array.isArray(scryfallCard.promo_types) ? scryfallCard.promo_types : [];
-      const releaseYear = parseInt((scryfallCard.released_at || "").slice(0, 4), 10);
+      const effects = Array.isArray(card.frame_effects) ? card.frame_effects : [];
+      const promos = Array.isArray(card.promo_types) ? card.promo_types : [];
+      const releaseYear = parseInt((card.released_at || '').slice(0, 4), 10);
 
-      const hasTreatmentSignal =
-        promos.includes("phyrexian") ||
-        effects.includes("phyrexian") ||
-        effects.includes("showcase") ||
-        effects.includes("extendedart") ||
-        effects.includes("etched") ||
-        scryfallCard.border_color === "borderless" ||
-        scryfallCard.frame === "future" ||
-        (scryfallCard.frame === "1997" && releaseYear >= 2004);
+      const hasTreatment =
+        promos.includes('phyrexian') ||
+        effects.includes('phyrexian') ||
+        effects.includes('showcase') ||
+        effects.includes('extendedart') ||
+        effects.includes('etched') ||
+        card.border_color === 'borderless' ||
+        card.frame === 'future' ||
+        (card.frame === '1997' && releaseYear >= 2004);
 
-      return Boolean(hasTreatmentSignal || scryfallCard.flavor_name);
+      return Boolean(hasTreatment || card.flavor_name);
     }
 
-    function formatCardName(rawName, rawNum, scryfallCard, setInfo, useScryfall) {
-      let name = (rawName || "").trim();
+    function detectTreatmentSuffixes(card, setMetaMap = null) {
+      if (!needsExtraNameDetails(card, setMetaMap)) return [];
 
-      if (URZA_LETTER_FALLBACK[name]) {
-        const illId = scryfallCard && scryfallCard.illustration_id;
-        if (illId && URZA_ART_BY_ILLUSTRATION[illId]) {
-          return `${name} ${URZA_ART_BY_ILLUSTRATION[illId]}`;
+      const effects = Array.isArray(card.frame_effects) ? card.frame_effects : [];
+      const promos = Array.isArray(card.promo_types) ? card.promo_types : [];
+      const suffixes = [];
+
+      if (promos.includes('phyrexian') || effects.includes('phyrexian')) {
+        suffixes.push('(Phyrexian)');
+      } else if (effects.includes('showcase')) {
+        suffixes.push('(Showcase)');
+      } else if (card.border_color === 'borderless') {
+        suffixes.push('(Borderless)');
+      } else if (effects.includes('extendedart')) {
+        suffixes.push('(Extended Art)');
+      } else if (card.frame === 'future') {
+        suffixes.push('(Future Sight)');
+      } else {
+        const releaseYear = parseInt((card.released_at || '').slice(0, 4), 10);
+        if (card.frame === '1997' && releaseYear >= 2004) {
+          suffixes.push('(Retro Frame)');
         }
-        const letterMatch = (rawNum || "").trim().match(/([a-d])$/i);
-        if (letterMatch) {
-          const suffix = URZA_LETTER_FALLBACK[name][letterMatch[1].toLowerCase()];
-          if (suffix) return `${name} ${suffix}`;
+      }
+
+      if (effects.includes('etched')) {
+        suffixes.push('(Foil Etched)');
+      }
+
+      return suffixes;
+    }
+
+    function resolveSetCode(rawCode, setMetaMap = null) {
+      if (!rawCode) return '';
+      const clean = rawCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (SET_CODE_MAP[clean]) return SET_CODE_MAP[clean];
+
+      const meta = setMetaMap && setMetaMap[clean];
+      if (meta && meta.type === 'promo' && /^P(?!P)([A-Z0-9]{2,})$/.test(clean)) {
+        return `PP${clean.slice(1)}`;
+      }
+      return clean;
+    }
+
+    function normalizeSetCode(rawSet) {
+      if (!rawSet) return '';
+      const clean = rawSet.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (SET_CODE_MAP[clean]) return SET_CODE_MAP[clean];
+      if (setsCache.sets && setsCache.sets[clean]?.type === 'promo' && /^P(?!P)([A-Z0-9]{2,})$/.test(clean)) {
+        return `PP${clean.slice(1)}`;
+      }
+      return clean;
+    }
+
+    function parseCollectorInfo(set, rawNum) {
+      const clean = (rawNum || '').trim();
+      if (!clean) return { num: '', mimickedSet: '' };
+      if (set === 'LIST') {
+        const listMatch = clean.match(/^([A-Za-z0-9]{2,6})-(.+)$/);
+        return {
+          num: '',
+          mimickedSet: listMatch ? listMatch[1].toUpperCase() : ''
+        };
+      }
+      if (OMIT_NUM_SETS.has(set)) {
+        return { num: '', mimickedSet: '' };
+      }
+      return { num: clean, mimickedSet: '' };
+    }
+
+    function cleanCardName(rawName) {
+      let name = rawName.trim();
+      if (name.startsWith('"') && name.endsWith('"')) name = name.slice(1, -1).replace(/""/g, '"');
+      return name.replace(/\s*\/\/\s*/g, ' // ').trim();
+    }
+
+    function splitCsvLine(line, delimiter = ',') {
+      const result = []; let cur = ''; let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+          else inQuotes = !inQuotes;
+        } else if (ch === delimiter && !inQuotes) { result.push(cur); cur = ''; }
+        else cur += ch;
+      }
+      result.push(cur);
+      return result;
+    }
+
+    function parseCsv(lines) {
+      const delimiter = lines[0].includes('\t') ? '\t' : ',';
+      const headers = splitCsvLine(lines[0], delimiter).map(h => h.trim().toLowerCase().replace(/^"|"$/g, ''));
+      const idxName = headers.findIndex(h => ['name', 'card name', 'cardname', 'card'].includes(h));
+      const idxQty = headers.findIndex(h => ['quantity', 'qty', 'count', 'amount', 'tradelist count'].includes(h));
+      const idxSet = headers.findIndex(h => ['set code', 'set', 'edition', 'edition code', 'set_code'].includes(h));
+      const idxNum = headers.findIndex(h => ['collector number', 'card number', 'number', 'collector_number', 'cn'].includes(h));
+      if (idxName === -1) return null;
+
+      const entries = [];
+      for (let i = 1; i < lines.length; i++) {
+        const raw = lines[i].trim();
+        if (!raw) continue;
+        const cols = splitCsvLine(raw, delimiter);
+        const name = cleanCardName(cols[idxName] || '');
+        if (!name) continue;
+        let qty = 1;
+        if (idxQty !== -1 && cols[idxQty]) {
+          const parsedQty = parseInt(cols[idxQty].replace(/[^0-9]/g, ''), 10);
+          if (!isNaN(parsedQty) && parsedQty > 0) qty = parsedQty;
         }
+        const rawCode = idxSet !== -1 ? (cols[idxSet] || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+        const set = normalizeSetCode(rawCode);
+        const rawNum = idxNum !== -1 ? (cols[idxNum] || '').trim().replace(/^"|"$/g, '') : '';
+        const { num, mimickedSet } = parseCollectorInfo(set, rawNum);
+        entries.push({ qty, name, rawCode, set, num, mimickedSet });
       }
-
-      if (!useScryfall || !scryfallCard) {
-        return name;
-      }
-
-      if (!needsExtraNameDetails(scryfallCard, setInfo)) {
-        return name;
-      }
-
-      if (scryfallCard.flavor_name && !name.toLowerCase().startsWith(`${scryfallCard.flavor_name.toLowerCase()} - `)) {
-        name = `${scryfallCard.flavor_name} - ${name}`;
-      }
-
-      const effects = Array.isArray(scryfallCard.frame_effects) ? scryfallCard.frame_effects : [];
-      const promos = Array.isArray(scryfallCard.promo_types) ? scryfallCard.promo_types : [];
-      const releaseYear = parseInt((scryfallCard.released_at || "").slice(0, 4), 10);
-
-      let primaryTag = "";
-      if (promos.includes("phyrexian") || effects.includes("phyrexian")) {
-        primaryTag = "(Phyrexian)";
-      } else if (effects.includes("showcase")) {
-        primaryTag = "(Showcase)";
-      } else if (scryfallCard.border_color === "borderless") {
-        primaryTag = "(Borderless)";
-      } else if (effects.includes("extendedart")) {
-        primaryTag = "(Extended Art)";
-      } else if (scryfallCard.frame === "future") {
-        primaryTag = "(Future Sight)";
-      } else if (scryfallCard.frame === "1997" && releaseYear >= 2004) {
-        primaryTag = "(Retro Frame)";
-      }
-
-      if (primaryTag && !name.toLowerCase().includes(primaryTag.toLowerCase())) {
-        name = `${name} ${primaryTag}`;
-      }
-
-      if (effects.includes("etched") && !name.toLowerCase().includes("(foil etched)")) {
-        name = `${name} (Foil Etched)`;
-      }
-
-      return name;
+      return { format: 'CSV Export', entries, warnings: [] };
     }
 
-    function parseLine(line) {
-      const trimmed = line.trim();
-      if (!trimmed) return null;
+    function parseTextLines(lines) {
+      const entries = []; const warnings = [];
+      const sectionHeaders = /^(deck|sideboard|commander|companion|maybeboard|mainboard|creatures?|instants?|sorceries|artifacts?|enchantments?|planeswalkers?|lands?|battles?|tokens?):?$/i;
 
-      const m = trimmed.match(/^(\d+)\s+(.+?)\s+\[([^\]]+)\]\s*(.*)$/);
-      if (!m) {
-        return { raw: trimmed, unparsed: true };
-      }
-      return {
-        raw: trimmed,
-        qty: m[1].trim(),
-        name: m[2].trim(),
-        set: m[3].trim(),
-        num: (m[4] || "").trim(),
-        unparsed: false
-      };
-    }
+      for (let i = 0; i < lines.length; i++) {
+        let line = lines[i].trim();
+        if (!line || line.startsWith('//') || line.startsWith('#') || sectionHeaders.test(line)) continue;
 
-    async function runConversion() {
-      const inputLines = document.getElementById("inputArea").value.split(/\r?\n/);
-      const useScryfall = document.getElementById("useScryfall").checked;
-      const statusEl = document.getElementById("statusMsg");
+        line = line
+          .replace(/\s+\*(?:F|E|FE)\*\s*/gi, ' ')
+          .replace(/\s+\((?:foil|etched|nonfoil)\)\s*/gi, ' ')
+          .replace(/\s+\[(?:foil|etched|nonfoil)\]\s*/gi, ' ')
+          .replace(/\s+#[^\s]+/g, '')
+          .trim();
 
-      document.getElementById("inCount").textContent = `${inputLines.filter(l => l.trim()).length} lines`;
-      statusEl.textContent = "Processing...";
+        let qty = 1;
+        const qtyMatch = line.match(/^(\d+)\s*[xX]?\s+(.+)$/);
+        if (qtyMatch) { qty = parseInt(qtyMatch[1], 10); line = qtyMatch[2].trim(); }
 
-      const outLines = [];
-      for (const line of inputLines) {
-        const parsed = parseLine(line);
-        if (!parsed) continue;
-        if (parsed.unparsed) {
-          outLines.push(parsed.raw);
+        let match = line.match(/^(.+?)\s+[\(\[]([A-Za-z0-9]{2,6})[\)\]]\s+(.+)$/);
+        if (match) {
+          const rawCode = match[2].trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+          const set = normalizeSetCode(rawCode);
+          const { num, mimickedSet } = parseCollectorInfo(set, match[3]);
+          entries.push({ qty, name: cleanCardName(match[1]), rawCode, set, num, mimickedSet });
           continue;
         }
-
-        let sfCard = null;
-        let setInfo = null;
-        if (useScryfall) {
-          [sfCard, setInfo] = await Promise.all([
-            fetchScryfallCard(parsed.set, parsed.num),
-            fetchSetInfo(parsed.set)
-          ]);
+        match = line.match(/^(.+?)\s+[\(\[]([A-Za-z0-9]{2,6})[\)\]]$/);
+        if (match) {
+          const rawCode = match[2].trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+          entries.push({ qty, name: cleanCardName(match[1]), rawCode, set: normalizeSetCode(rawCode), num: '', mimickedSet: '' });
+          continue;
         }
-
-        const formattedName = formatCardName(parsed.name, parsed.num, sfCard, setInfo, useScryfall);
-        const formattedNum = formatCollectorNumber(parsed.num, sfCard);
-        const setPart = `[${parsed.set.toUpperCase()}]`;
-        const lineOut = formattedNum
-          ? `${parsed.qty} ${formattedName} ${setPart} ${formattedNum}`
-          : `${parsed.qty} ${formattedName} ${setPart}`;
-
-        outLines.push(lineOut);
+        if (line.includes('|')) {
+          const parts = line.split('|').map(p => p.trim());
+          const rawCode = (parts[1] || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+          const set = normalizeSetCode(rawCode);
+          const { num, mimickedSet } = parseCollectorInfo(set, parts[2] || '');
+          entries.push({ qty, name: cleanCardName(parts[0]), rawCode, set, num, mimickedSet });
+          continue;
+        }
+        if (line.length > 0) entries.push({ qty, name: cleanCardName(line), rawCode: '', set: '', num: '', mimickedSet: '' });
       }
-
-      document.getElementById("outputArea").value = outLines.join("\n");
-      document.getElementById("outCount").textContent = `${outLines.length} lines`;
-      statusEl.textContent = `Done (${outLines.length} lines).`;
+      return { format: 'Text List', entries, warnings };
     }
 
-    document.getElementById("convertBtn").addEventListener("click", runConversion);
-    document.getElementById("copyBtn").addEventListener("click", async () => {
-      const out = document.getElementById("outputArea").value;
-      if (!out) return;
-      await navigator.clipboard.writeText(out);
-      document.getElementById("statusMsg").textContent = "Copied output to clipboard.";
+    async function resolveSpecialEntries(entries, runId) {
+      const setsNeedFetch = !setsCache.updatedAt || (Date.now() - setsCache.updatedAt) >= SETS_TTL_MS || Object.keys(setsCache.sets).length === 0;
+      if (setsNeedFetch) {
+        setLoading(true);
+        detectedFormat.textContent = 'Syncing set list...';
+      }
+      const setMetaMap = await ensureSetsMetadata();
+
+      // Apply promo-pack PP rule once /sets metadata is available, and map token sets (like TNEO) to parent set
+      const normalizedEntries = entries.map(item => {
+        const resolved = item.rawCode ? resolveSetCode(item.rawCode, setMetaMap) : item.set;
+        const meta = resolved ? setMetaMap[resolved] : null;
+        if (meta && meta.type === 'token' && meta.parent && /^T[A-Z0-9]{2,}$/.test(resolved)) {
+          return { ...item, set: meta.parent, isTokenFromSet: true };
+        }
+        return { ...item, set: resolved };
+      });
+
+      const uncachedListNames = [];
+      const seenListNames = new Set();
+      const uncachedDfcItems = [];
+      const seenDfcKeys = new Set();
+      const uncachedMetaItems = [];
+      const seenMetaKeys = new Set();
+
+      for (const item of normalizedEntries) {
+        if (item.set === 'LIST' && item.mimickedSet) {
+          const lowerName = item.name.toLowerCase();
+          if (plstMultiCache[lowerName] === undefined && !seenListNames.has(lowerName)) {
+            seenListNames.add(lowerName);
+            uncachedListNames.push(item.name);
+          }
+        } else if (item.set && !item.isTokenFromSet) {
+          const mKey = item.num
+            ? `${item.set.toLowerCase()}|${item.num.toLowerCase()}`
+            : `${item.set.toLowerCase()}|name|${item.name.split(' // ')[0].trim().toLowerCase()}`;
+          if (cardMetaCache[mKey] === undefined && !seenMetaKeys.has(mKey)) {
+            seenMetaKeys.add(mKey);
+            uncachedMetaItems.push({ ...item, mKey });
+          }
+        }
+
+        if (item.name.includes(' // ')) {
+          const lowerName = item.name.toLowerCase();
+          if (dfcCache[lowerName] === undefined && !seenDfcKeys.has(lowerName)) {
+            seenDfcKeys.add(lowerName);
+            uncachedDfcItems.push(item);
+          }
+        }
+      }
+
+      const needsNetwork =
+        uncachedListNames.length > 0 ||
+        uncachedDfcItems.length > 0 ||
+        uncachedMetaItems.length > 0;
+
+      if (needsNetwork) {
+        setLoading(true);
+        detectedFormat.textContent = 'Looking up cards...';
+      }
+
+      try {
+        let cacheUpdated = false;
+
+        if (uncachedDfcItems.length > 0) {
+          for (let i = 0; i < uncachedDfcItems.length; i += 75) {
+            const chunk = uncachedDfcItems.slice(i, i + 75);
+            try {
+              const res = await fetch('https://api.scryfall.com/cards/collection', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                },
+                body: JSON.stringify({
+                  identifiers: chunk.map(item => ({ name: item.name.split(' // ')[0].trim() }))
+                })
+              });
+              if (res.ok) {
+                const json = await res.json();
+                const foundCards = json.data || [];
+                for (const item of chunk) {
+                  const frontInput = item.name.split(' // ')[0].trim();
+                  const matchedCard = foundCards.find(c =>
+                    c.name && c.name.split(' // ')[0].trim().toLowerCase() === frontInput.toLowerCase()
+                  );
+                  if (matchedCard && KEEP_BOTH_FACES_LAYOUTS.has(matchedCard.layout)) {
+                    dfcCache[item.name.toLowerCase()] = matchedCard.name;
+                  } else {
+                    dfcCache[item.name.toLowerCase()] = frontInput;
+                  }
+                  cacheUpdated = true;
+                }
+              }
+            } catch (err) {
+              console.warn('Scryfall DFC batch lookup failed:', err);
+            }
+          }
+        }
+
+        if (uncachedMetaItems.length > 0) {
+          const matchedCardsByKey = new Map();
+
+          for (let i = 0; i < uncachedMetaItems.length; i += 75) {
+            const chunk = uncachedMetaItems.slice(i, i + 75);
+            try {
+              const res = await fetch('https://api.scryfall.com/cards/collection', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                },
+                body: JSON.stringify({
+                  identifiers: chunk.map(item => {
+                    const scrySet = (REVERSE_SET_MAP[item.set] || item.set).toLowerCase();
+                    if (item.num) {
+                      return { set: scrySet, collector_number: item.num };
+                    }
+                    return { name: item.name.split(' // ')[0].trim(), set: scrySet };
+                  })
+                })
+              });
+              if (res.ok) {
+                const json = await res.json();
+                const foundCards = json.data || [];
+                for (const item of chunk) {
+                  const scrySet = (REVERSE_SET_MAP[item.set] || item.set).toLowerCase();
+                  const frontName = item.name.split(' // ')[0].trim().toLowerCase();
+                  const matchedCard = foundCards.find(c => {
+                    if (c.set !== scrySet) return false;
+                    if (item.num) {
+                      return c.collector_number?.toLowerCase() === item.num.toLowerCase();
+                    }
+                    return c.name && c.name.split(' // ')[0].trim().toLowerCase() === frontName;
+                  });
+                  if (matchedCard) {
+                    matchedCardsByKey.set(item.mKey, matchedCard);
+                  } else {
+                    cardMetaCache[item.mKey] = { flavorName: '', suffixes: [], multiPrintNum: '', isPromo: false };
+                    cacheUpdated = true;
+                  }
+                }
+              }
+            } catch (err) {
+              console.warn('Scryfall metadata batch lookup failed:', err);
+            }
+          }
+
+          const setPrintCache = new Map();
+          for (const item of uncachedMetaItems) {
+            const matchedCard = matchedCardsByKey.get(item.mKey);
+            if (!matchedCard) continue;
+
+            const isTokenCard = matchedCard.layout === 'token' || matchedCard.layout === 'double_faced_token';
+            const canAddDetails = needsExtraNameDetails(matchedCard, setMetaMap);
+            const suffixes = detectTreatmentSuffixes(matchedCard, setMetaMap);
+            let multiPrintNum = '';
+
+            if (canAddDetails && suffixes.length > 0 && item.num && !isTokenCard) {
+              const scrySet = (REVERSE_SET_MAP[item.set] || item.set).toLowerCase();
+              const lowerCardName = (matchedCard.name || '').toLowerCase();
+              const searchKey = `${scrySet}|${lowerCardName}`;
+
+              if (!setPrintCache.has(searchKey)) {
+                try {
+                  const q = encodeURIComponent(`!"${matchedCard.name}" set:${scrySet}`);
+                  const res = await fetch(`https://api.scryfall.com/cards/search?q=${q}&unique=prints`, {
+                    headers: { 'Accept': 'application/json' }
+                  });
+                  if (res.ok) {
+                    const json = await res.json();
+                    setPrintCache.set(searchKey, json.data || []);
+                  } else {
+                    setPrintCache.set(searchKey, []);
+                  }
+                } catch (err) {
+                  console.warn('Scryfall same-set print lookup failed:', err);
+                  setPrintCache.set(searchKey, []);
+                }
+              }
+
+              const printsInSet = setPrintCache.get(searchKey) || [];
+              const matchingTreatmentPrints = printsInSet.filter(p => {
+                const pSuffixes = detectTreatmentSuffixes(p, setMetaMap);
+                return pSuffixes.join('|') === suffixes.join('|');
+              });
+
+              const uniqueBaseNums = new Set(
+                matchingTreatmentPrints
+                  .map(p => getBaseCollectorNumber(p.collector_number))
+                  .filter(Boolean)
+              );
+
+              if (uniqueBaseNums.size > 1) {
+                multiPrintNum = padCollectorNumber4(item.num);
+              }
+            }
+
+            cardMetaCache[item.mKey] = {
+              flavorName: (canAddDetails && !isTokenCard && matchedCard.flavor_name) ? matchedCard.flavor_name : '',
+              suffixes,
+              multiPrintNum,
+              isPromo: Boolean(matchedCard.promo === true)
+            };
+            cacheUpdated = true;
+          }
+        }
+
+        if (uncachedListNames.length > 0) {
+          for (const cardName of uncachedListNames) {
+            try {
+              const q = encodeURIComponent(`!"${cardName}" set:plst`);
+              const res = await fetch(`https://api.scryfall.com/cards/search?q=${q}&unique=prints`, {
+                headers: { 'Accept': 'application/json' }
+              });
+              if (res.ok) {
+                const json = await res.json();
+                const exactMatches = (json.data || []).filter(
+                  c => c.name && c.name.toLowerCase() === cardName.toLowerCase()
+                );
+                plstMultiCache[cardName.toLowerCase()] = exactMatches.length > 1;
+                cacheUpdated = true;
+              }
+            } catch (err) {
+              console.warn('Scryfall PLST print count lookup failed:', err);
+            }
+          }
+        }
+
+        if (cacheUpdated) saveCaches();
+      } finally {
+        if ((needsNetwork || setsNeedFetch) && runId === convertRunId) {
+          setLoading(false);
+        }
+      }
+
+      return normalizedEntries.map(item => {
+        let name = item.name;
+        let num = item.num;
+        const meta = item.set ? setMetaMap[item.set] : null;
+        const isTokenSet = meta && meta.type === 'token';
+
+        if (name.includes(' // ')) {
+          name = dfcCache[name.toLowerCase()] || name.split(' // ')[0].trim();
+        }
+
+        if (isTokenSet || item.isTokenFromSet) {
+          return { ...item, name: applyTitleFix(formatTokenName(name)), num };
+        }
+
+        if (item.set === 'LIST' && item.mimickedSet) {
+          if (plstMultiCache[name.toLowerCase()] === true) {
+            return { ...item, name: applyTitleFix(`${name} (${item.mimickedSet})`), num };
+          }
+        } else if (item.set) {
+          const mKey = item.num
+            ? `${item.set.toLowerCase()}|${item.num.toLowerCase()}`
+            : `${item.set.toLowerCase()}|name|${name.split(' // ')[0].trim().toLowerCase()}`;
+          const cMeta = cardMetaCache[mKey];
+          if (cMeta) {
+            if (cMeta.isPromo && num) {
+              num = num.replace(/[^0-9]/g, '');
+            }
+            if (cMeta.flavorName && !name.toLowerCase().startsWith(`${cMeta.flavorName.toLowerCase()} - `)) {
+              name = `${cMeta.flavorName} - ${name}`;
+            }
+            for (const suffix of (cMeta.suffixes || [])) {
+              if (!name.toLowerCase().includes(suffix.toLowerCase())) {
+                name = `${name} ${suffix}`;
+              }
+            }
+            if (cMeta.multiPrintNum && !name.endsWith(`(${cMeta.multiPrintNum})`)) {
+              name = `${name} (${cMeta.multiPrintNum})`;
+            }
+          }
+        }
+        return { ...item, name: applyTitleFix(name), num };
+      });
+    }
+
+    let convertRunId = 0;
+
+    async function convert() {
+      const runId = ++convertRunId;
+      const raw = inputBox.value.trim();
+      if (!raw) {
+        setLoading(false);
+        outputBox.value = ''; totalCardsEl.textContent = '0'; uniqueLinesEl.textContent = '0';
+        detectedFormat.textContent = 'Ready'; warningBox.style.display = 'none';
+        return;
+      }
+      const lines = raw.split(/\r?\n/).filter(l => l.trim().length > 0);
+      const firstLine = lines[0].toLowerCase();
+      const looksLikeCsv = (firstLine.includes(',') || firstLine.includes('\t')) && /(name|quantity|set|collector|number|card)/i.test(firstLine);
+      const parsed = looksLikeCsv ? parseCsv(lines) : parseTextLines(lines);
+
+      if (!parsed || parsed.entries.length === 0) {
+        setLoading(false);
+        detectedFormat.textContent = 'Unrecognized';
+        warningBox.textContent = 'Could not detect card entries. Check that your paste includes card names.';
+        warningBox.style.display = 'block';
+        return;
+      }
+
+      const finalEntries = await resolveSpecialEntries(parsed.entries, runId);
+      if (runId !== convertRunId) return;
+
+      detectedFormat.textContent = parsed.format;
+      const includeSet = optIncludeSet.checked;
+      const includeNum = optIncludeNum.checked;
+
+      let totalCards = 0;
+      const formattedLines = finalEntries.map(item => {
+        totalCards += item.qty;
+        let out = `${item.qty} ${item.name}`;
+        if (includeSet && item.set) {
+          out += ` [${item.set}]`;
+          if (includeNum && item.num) out += ` ${item.num}`;
+        }
+        return out;
+      });
+
+      outputBox.value = formattedLines.join('\n');
+      totalCardsEl.textContent = totalCards;
+      uniqueLinesEl.textContent = formattedLines.length;
+      warningBox.style.display = 'none';
+    }
+
+    async function loadSharedPayload() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('loadshare') === '1' && 'caches' in window) {
+        try {
+          const cache = await caches.open('mtg-tcg-share-tmp');
+          const res = await cache.match('/shared-payload');
+          if (res) {
+            const text = await res.text();
+            await cache.delete('/shared-payload');
+            if (text && text.trim()) {
+              inputBox.value = text.trim();
+              convert();
+            }
+          }
+        } catch (e) {
+          console.error('Failed loading shared payload:', e);
+        }
+        window.history.replaceState({}, document.title, window.location.pathname);
+        return;
+      }
+
+      const fallbackText = params.get('text') || params.get('url') || params.get('title') || '';
+      if (fallbackText.trim()) {
+        inputBox.value = fallbackText.trim();
+        convert();
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    }
+
+    loadSharedPayload();
+
+    convertBtn.addEventListener('click', convert);
+    optIncludeSet.addEventListener('change', () => { if (!optIncludeSet.checked) optIncludeNum.checked = false; convert(); });
+    optIncludeNum.addEventListener('change', () => { if (optIncludeNum.checked) optIncludeSet.checked = true; convert(); });
+
+    let debounceTimer;
+    inputBox.addEventListener('input', () => { clearTimeout(debounceTimer); debounceTimer = setTimeout(convert, 250); });
+    document.getElementById('clearBtn').addEventListener('click', () => { inputBox.value = ''; convert(); });
+    document.getElementById('fileInput').addEventListener('change', (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => { inputBox.value = evt.target.result; convert(); };
+      reader.readAsText(file);
+    });
+    document.getElementById('copyBtn').addEventListener('click', async () => {
+      if (!outputBox.value.trim()) return;
+      try { await navigator.clipboard.writeText(outputBox.value); }
+      catch { outputBox.select(); document.execCommand('copy'); }
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2000);
     });
   </script>
 </body>
