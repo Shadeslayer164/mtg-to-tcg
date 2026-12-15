@@ -227,8 +227,9 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
     // Sets where TCGplayer Mass Entry matches by [SET] without trailing collector number
     const OMIT_NUM_SETS = new Set(['LIST', 'MYB', 'MB2', 'MBC']);
 
-    // Sets that append a 4-digit padded collector number suffix when a card has multiple printings in the set
-    const MULTI_PRINT_NUMBER_SETS = new Set(['SLD', 'MSH']);
+    // Sets with >= 1,000 cards on Scryfall append a 4-digit padded collector number suffix
+    // when a non-base card (or box/Secret Lair card) has multiple printings in the set
+    const FOUR_DIGIT_SET_THRESHOLD = 1000;
 
     // Scryfall set types that typically represent bonus/archive/promo/memorabilia/token/funny/minigame/box sets
     // rather than standard base-set treatment slots
@@ -252,8 +253,8 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
     const PLST_MULTI_CACHE_KEY = 'mtg_tcg_plst_multi_cache_v1';
     const DFC_CACHE_KEY = 'mtg_tcg_dfc_cache_v4';
-    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v12';
-    const SETS_CACHE_KEY = 'mtg_tcg_sets_cache_v1';
+    const CARD_META_CACHE_KEY = 'mtg_tcg_card_meta_cache_v13';
+    const SETS_CACHE_KEY = 'mtg_tcg_sets_cache_v2';
     const SETS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
     let plstMultiCache = {};
@@ -297,7 +298,8 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
             if (s.code) {
               map[s.code.toUpperCase()] = {
                 type: s.set_type || '',
-                parent: (s.parent_set_code || '').toUpperCase()
+                parent: (s.parent_set_code || '').toUpperCase(),
+                cardCount: typeof s.card_count === 'number' ? s.card_count : 0
               };
             }
           }
@@ -349,6 +351,23 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
         effects.includes('etched') ||
         promos.includes('etched') ||
         (finishes.length === 1 && finishes[0] === 'etched')
+      );
+    }
+
+    function isNonBasePrinting(card, suffixes = [], isTokenCard = false) {
+      if (!card) return false;
+      if (isTokenCard || suffixes.length > 0) return true;
+      const effects = Array.isArray(card.frame_effects) ? card.frame_effects : [];
+      const promos = Array.isArray(card.promo_types) ? card.promo_types : [];
+      return Boolean(
+        card.promo === true ||
+        card.variation === true ||
+        card.full_art === true ||
+        card.textless === true ||
+        (card.border_color && card.border_color !== 'black' && card.border_color !== 'white') ||
+        effects.length > 0 ||
+        promos.length > 0 ||
+        hasEtchedFinish(card)
       );
     }
 
@@ -710,14 +729,23 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
             if (!matchedCard) continue;
 
             const isTokenCard = matchedCard.layout === 'token' || matchedCard.layout === 'double_faced_token';
-            const usesMultiPrintNum = MULTI_PRINT_NUMBER_SETS.has(item.set);
+            const setMeta = setMetaMap && item.set ? setMetaMap[item.set] : null;
+            const setType = ((matchedCard.set_type || (setMeta && setMeta.type)) || '').toLowerCase();
+            const isThousandPlusSet = Boolean(setMeta && setMeta.cardCount >= FOUR_DIGIT_SET_THRESHOLD);
             const suffixes = detectTreatmentSuffixes(matchedCard, setMetaMap);
             const flavorName = (!isTokenCard && matchedCard.flavor_name)
               ? matchedCard.flavor_name
               : '';
+            const eligibleForFourDigitNum =
+              isThousandPlusSet &&
+              !flavorName &&
+              Boolean(item.num) &&
+              Boolean(matchedCard.name) &&
+              (setType === 'box' || isNonBasePrinting(matchedCard, suffixes, isTokenCard));
+
             let multiPrintNum = '';
 
-            if (usesMultiPrintNum && !flavorName && item.num && matchedCard.name) {
+            if (eligibleForFourDigitNum) {
               const setKey = item.set.toLowerCase();
               const lowerCardName = matchedCard.name.toLowerCase();
               const cacheKey = `${setKey}|${lowerCardName}`;
@@ -814,7 +842,7 @@ Or share a .txt / .csv export directly from ManaBox..."></textarea>
 
         if (isTokenEntry) {
           name = formatTokenName(name);
-          if (MULTI_PRINT_NUMBER_SETS.has(item.set) && num && cMeta && cMeta.multiPrintNum && !name.endsWith(`(${cMeta.multiPrintNum})`)) {
+          if (num && cMeta && cMeta.multiPrintNum && !name.endsWith(`(${cMeta.multiPrintNum})`)) {
             name = `${name} (${cMeta.multiPrintNum})`;
           }
           return { ...item, name: applyTitleFix(name), num };
