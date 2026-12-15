@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MTG → TCG" />
+  <title>MTG List → TCGplayer Converter</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230f172a'/%3E%3Crect x='64' y='64' width='384' height='384' rx='80' fill='%231e293b' stroke='%2338bdf8' stroke-width='16'/%3E%3Ctext x='256' y='225' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='96' fill='%23f8fafc'%3EMTG%3C/text%3E%3Ctext x='256' y='345' text-anchor='middle' font-family='sans-serif' font-weight='800' font-size='88' fill='%2338bdf8'%3E%E2%86%92 TCG%3C/text%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #334155;
+      --border: #475569;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --success: #22c55e;
+      --warning: #f59e0b;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding: env(safe-area-inset-top, 12px) 14px env(safe-area-inset-bottom, 24px);
+    }
+    .container { max-width: 680px; margin: 0 auto; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 0 14px; border-bottom: 1px solid var(--surface-2); margin-bottom: 14px;
+    }
+    h1 { font-size: 1.15rem; margin: 0; font-weight: 700; }
+    .badge {
+      font-size: 0.72rem; background: var(--surface-2); color: var(--accent);
+      padding: 4px 8px; border-radius: 999px; font-weight: 600;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--surface-2);
+      border-radius: 14px; padding: 14px; margin-bottom: 14px;
+    }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; color: var(--muted); }
+    textarea {
+      width: 100%; min-height: 150px; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.85rem; resize: vertical;
+    }
+    textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+    button {
+      appearance: none; border: none; border-radius: 10px; padding: 10px 14px;
+      font-size: 0.9rem; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    button:active { transform: scale(0.98); }
+    .btn-primary { background: var(--accent); color: #082f49; flex: 1; min-width: 130px; }
+    .btn-secondary { background: var(--surface-2); color: var(--text); }
+    .btn-success { background: var(--success); color: #052e16; flex: 1; min-width: 150px; }
+    .options {
+      display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px;
+      padding-top: 10px; border-top: 1px solid var(--surface-2); font-size: 0.83rem; color: var(--muted);
+    }
+    .opt-item { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+    input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }
+    .stats { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
+    .stats span strong { color: var(--text); }
+    .warnings {
+      margin-top: 10px; font-size: 0.8rem; color: var(--warning);
+      background: rgba(245, 158, 11, 0.1); border: 1px solid rgba(245, 158, 11, 0.3);
+      border-radius: 8px; padding: 8px 10px; display: none;
+    }
+    .file-label {
+      display: inline-flex; align-items: center; gap: 6px; background: var(--surface-2);
+      color: var(--text); padding: 10px 12px; border-radius: 10px; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+    }
+    input[type="file"] { display: none; }
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(80px);
+      background: var(--success); color: #052e16; padding: 10px 18px; border-radius: 999px;
+      font-weight: 700; font-size: 0.88rem; box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+      transition: transform 0.2s ease; z-index: 50; pointer-events: none;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>MTG → TCGplayer</h1>
+      <span class="badge" id="detectedFormat">Ready</span>
+    </header>
+
+    <div class="card">
+      <label for="inputBox">Paste ManaBox / Mythic Tools text or CSV (or load a file)</label>
+      <textarea id="inputBox" placeholder="Examples:
+1 Sol Ring (CMM) 410
+2 Lightning Bolt [2X2] 117 *F*
+1x Rhystic Study (WOT) 25
+Or paste raw CSV export from ManaBox / Mythic Tools..."></textarea>
+
+      <div class="options">
+        <label class="opt-item"><input type="checkbox" id="optIncludeSet" checked /> Include [SET]</label>
+        <label class="opt-item"><input type="checkbox" id="optIncludeNum" checked /> Include Collector #</label>
+        <label class="opt-item"><input type="checkbox" id="optCombineDupes" /> Combine identical lines</label>
+      </div>
+
+      <div class="row">
+        <button class="btn-primary" id="convertBtn">Convert</button>
+        <label class="file-label" for="fileInput">Import File</label>
+        <input type="file" id="fileInput" accept=".txt,.csv,.dec,.dek" />
+        <button class="btn-secondary" id="clearBtn">Clear</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="stats">
+        <span>Total Cards: <strong id="totalCards">0</strong></span>
+        <span>Unique Lines: <strong id="uniqueLines">0</strong></span>
+      </div>
+      <textarea id="outputBox" readonly placeholder="TCGplayer Mass Entry format will appear here..."></textarea>
+      <div class="warnings" id="warningBox"></div>
+
+      <div class="row">
+        <button class="btn-success" id="copyBtn">Copy for TCGplayer</button>
+        <a href="https://www.tcgplayer.com/massentry" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">
+          <button type="button" class="btn-secondary">Open Mass Entry ↗</button>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Copied to clipboard!</div>
+
+  <script>
+    const inputBox = document.getElementById('inputBox');
+    const outputBox = document.getElementById('outputBox');
+    const detectedFormat = document.getElementById('detectedFormat');
+    const totalCardsEl = document.getElementById('totalCards');
+    const uniqueLinesEl = document.getElementById('uniqueLines');
+    const warningBox = document.getElementById('warningBox');
+    const optIncludeSet = document.getElementById('optIncludeSet');
+    const optIncludeNum = document.getElementById('optIncludeNum');
+    const optCombineDupes = document.getElementById('optCombineDupes');
+    const toast = document.getElementById('toast');
+
+    const SET_CODE_MAP = {
+      'CON': 'CFX', 'NEM': 'NMS', 'PCY': 'PRY', '7ED': '7E', '8ED': '8E',
+      '9ED': '9E', '10E': '10E', 'LEA': '1E', 'LEB': '2E', '2ED': '2U',
+      '3ED': '3E', '4ED': '4E', '5ED': '5E', '6ED': '6E', 'ARN': 'AN',
+      'ATQ': 'AQ', 'LEG': 'LG', 'DRK': 'DK', 'FEM': 'FE', 'ICE': 'IA',
+      'HML': 'HL', 'ALL': 'AL', 'MIR': 'MI', 'VIS': 'VI', 'WTH': 'WL',
+      'TMP': 'TE', 'STH': 'SH', 'EXO': 'EX', 'USG': 'US', 'ULG': 'UL',
+      'UDS': 'UD', 'MMQ': 'MM', 'PO2': 'P2', 'PTK': 'PK', 'S99': 'S9',
+      'S00': 'S0', 'UGL': 'UG', 'UNH': 'UH', 'TSB': 'TSTS', 'MPS': 'MS2',
+      'MP2': 'MS3', 'PLST': 'PLIST'
+    };
+
+    function normalizeSetCode(rawSet) {
+      if (!rawSet) return '';
+      const clean = rawSet.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      return SET_CODE_MAP[clean] || clean;
+    }
+
+    function cleanCardName(rawName) {
+      let name = rawName.trim();
+      if (name.startsWith('"') && name.endsWith('"')) name = name.slice(1, -1).replace(/""/g, '"');
+      return name.replace(/\s*\/\/\s*/g, ' // ').trim();
+    }
+
+    function splitCsvLine(line, delimiter = ',') {
+      const result = []; let cur = ''; let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+          else inQuotes = !inQuotes;
+        } else if (ch === delimiter && !inQuotes) { result.push(cur); cur = ''; }
+        else cur += ch;
+      }
+      result.push(cur);
+      return result;
+    }
+
+    function parseCsv(lines) {
+      const delimiter = lines[0].includes('\t') ? '\t' : ',';
+      const headers = splitCsvLine(lines[0], delimiter).map(h => h.trim().toLowerCase().replace(/^"|"$/g, ''));
+      const idxName = headers.findIndex(h => ['name', 'card name', 'cardname', 'card'].includes(h));
+      const idxQty = headers.findIndex(h => ['quantity', 'qty', 'count', 'amount', 'tradelist count'].includes(h));
+      const idxSet = headers.findIndex(h => ['set code', 'set', 'edition', 'edition code', 'set_code'].includes(h));
+      const idxNum = headers.findIndex(h => ['collector number', 'card number', 'number', 'collector_number', 'cn'].includes(h));
+      if (idxName === -1) return null;
+
+      const entries = [];
+      for (let i = 1; i < lines.length; i++) {
+        const raw = lines[i].trim();
+        if (!raw) continue;
+        const cols = splitCsvLine(raw, delimiter);
+        const name = cleanCardName(cols[idxName] || '');
+        if (!name) continue;
+        let qty = 1;
+        if (idxQty !== -1 && cols[idxQty]) {
+          const parsedQty = parseInt(cols[idxQty].replace(/[^0-9]/g, ''), 10);
+          if (!isNaN(parsedQty) && parsedQty > 0) qty = parsedQty;
+        }
+        const set = idxSet !== -1 ? normalizeSetCode(cols[idxSet]) : '';
+        const num = idxNum !== -1 ? (cols[idxNum] || '').trim().replace(/^"|"$/g, '') : '';
+        entries.push({ qty, name, set, num });
+      }
+      return { format: 'CSV Export', entries, warnings: [] };
+    }
+
+    function parseTextLines(lines) {
+      const entries = []; const warnings = [];
+      const sectionHeaders = /^(deck|sideboard|commander|companion|maybeboard|mainboard|creatures?|instants?|sorceries|artifacts?|enchantments?|planeswalkers?|lands?|battles?|tokens?):?$/i;
+
+      for (let i = 0; i < lines.length; i++) {
+        let line = lines[i].trim();
+        if (!line || line.startsWith('//') || line.startsWith('#') || sectionHeaders.test(line)) continue;
+
+        line = line
+          .replace(/\s+\*(?:F|E|FE)\*\s*/gi, ' ')
+          .replace(/\s+\((?:foil|etched|nonfoil)\)\s*/gi, ' ')
+          .replace(/\s+\[(?:foil|etched|nonfoil)\]\s*/gi, ' ')
+          .replace(/\s+#[^\s]+/g, '')
+          .trim();
+
+        let qty = 1;
+        const qtyMatch = line.match(/^(\d+)\s*[xX]?\s+(.+)$/);
+        if (qtyMatch) { qty = parseInt(qtyMatch[1], 10); line = qtyMatch[2].trim(); }
+
+        let match = line.match(/^(.+?)\s+[\(\[]([A-Za-z0-9]{2,6})[\)\]]\s+([A-Za-z0-9\-★]+)$/);
+        if (match) {
+          entries.push({ qty, name: cleanCardName(match[1]), set: normalizeSetCode(match[2]), num: match[3].trim() });
+          continue;
+        }
+        match = line.match(/^(.+?)\s+[\(\[]([A-Za-z0-9]{2,6})[\)\]]$/);
+        if (match) {
+          entries.push({ qty, name: cleanCardName(match[1]), set: normalizeSetCode(match[2]), num: '' });
+          continue;
+        }
+        if (line.includes('|')) {
+          const parts = line.split('|').map(p => p.trim());
+          entries.push({ qty, name: cleanCardName(parts[0]), set: normalizeSetCode(parts[1] || ''), num: (parts[2] || '').trim() });
+          continue;
+        }
+        if (line.length > 0) entries.push({ qty, name: cleanCardName(line), set: '', num: '' });
+      }
+      return { format: 'Text List', entries, warnings };
+    }
+
+    function convert() {
+      const raw = inputBox.value.trim();
+      if (!raw) {
+        outputBox.value = ''; totalCardsEl.textContent = '0'; uniqueLinesEl.textContent = '0';
+        detectedFormat.textContent = 'Ready'; warningBox.style.display = 'none';
+        return;
+      }
+      const lines = raw.split(/\r?\n/).filter(l => l.trim().length > 0);
+      const firstLine = lines[0].toLowerCase();
+      const looksLikeCsv = (firstLine.includes(',') || firstLine.includes('\t')) && /(name|quantity|set|collector|number|card)/i.test(firstLine);
+      const parsed = looksLikeCsv ? parseCsv(lines) : parseTextLines(lines);
+
+      if (!parsed || parsed.entries.length === 0) {
+        detectedFormat.textContent = 'Unrecognized';
+        warningBox.textContent = 'Could not detect card entries. Check that your paste includes card names.';
+        warningBox.style.display = 'block';
+        return;
+      }
+
+      detectedFormat.textContent = parsed.format;
+      const includeSet = optIncludeSet.checked;
+      const includeNum = optIncludeNum.checked;
+      let finalEntries = parsed.entries;
+
+      if (optCombineDupes.checked) {
+        const map = new Map();
+        for (const item of finalEntries) {
+          const key = `${item.name.toLowerCase()}|${includeSet ? item.set : ''}|${(includeSet && includeNum) ? item.num : ''}`;
+          if (map.has(key)) map.get(key).qty += item.qty;
+          else map.set(key, { ...item });
+        }
+        finalEntries = Array.from(map.values());
+      }
+
+      let totalCards = 0;
+      const formattedLines = finalEntries.map(item => {
+        totalCards += item.qty;
+        let out = `${item.qty} ${item.name}`;
+        if (includeSet && item.set) {
+          out += ` [${item.set}]`;
+          if (includeNum && item.num) out += ` ${item.num}`;
+        }
+        return out;
+      });
+
+      outputBox.value = formattedLines.join('\n');
+      totalCardsEl.textContent = totalCards;
+      uniqueLinesEl.textContent = formattedLines.length;
+      warningBox.style.display = 'none';
+    }
+
+    document.getElementById('convertBtn').addEventListener('click', convert);
+    optIncludeSet.addEventListener('change', () => { if (!optIncludeSet.checked) optIncludeNum.checked = false; convert(); });
+    optIncludeNum.addEventListener('change', () => { if (optIncludeNum.checked) optIncludeSet.checked = true; convert(); });
+    optCombineDupes.addEventListener('change', convert);
+
+    let debounceTimer;
+    inputBox.addEventListener('input', () => { clearTimeout(debounceTimer); debounceTimer = setTimeout(convert, 250); });
+    document.getElementById('clearBtn').addEventListener('click', () => { inputBox.value = ''; convert(); });
+    document.getElementById('fileInput').addEventListener('change', (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => { inputBox.value = evt.target.result; convert(); };
+      reader.readAsText(file);
+    });
+    document.getElementById('copyBtn').addEventListener('click', async () => {
+      if (!outputBox.value.trim()) return;
+      try { await navigator.clipboard.writeText(outputBox.value); }
+      catch { outputBox.select(); document.execCommand('copy'); }
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2000);
+    });
+  </script>
+</body>
+</html>
